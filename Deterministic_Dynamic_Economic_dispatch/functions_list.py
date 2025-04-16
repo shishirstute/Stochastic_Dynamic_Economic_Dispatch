@@ -4,6 +4,7 @@ from scipy.io import loadmat
 from pyomo.environ import *
 import math
 import networkx as nx
+import numpy as np
 
 def get_test_data(test_case_file_path_mat = None):
     mat_data = loadmat(test_case_file_path_mat)
@@ -204,6 +205,63 @@ def get_test_data(test_case_file_path_mat = None):
     return bus_df, gen_df, gen_cost_df, branch_df, baseMVA
 
 
+
+def scenarios_generator(scenarios_file_path, hours_ahead, interval_minutes, bus_df):
+    ''' will returns dictionary of scenarios in required format'''
+    np.random.seed(1) # for reproducibility
+    scenario_number = 5
+    sd_percent = 10
+    time_steps = int(hours_ahead * 60 / interval_minutes)
+
+    # for generating load scenarios_dict
+    load_scenarios_dict = {f'scenario_{_}': {} for _ in range(scenario_number + 1)}  # {scenario_index:{(bus_index, time_index): load_multiplier}
+    num_bus = len(bus_df)
+    scenarios_load_df = pd.read_csv(scenarios_file_path + "scenarios_load.csv")
+    for time_step in range(time_steps):
+        data_list = scenarios_load_df.iloc[time_step].tolist()
+        expected_value = data_list[0]  # first one is expected value
+        standard_deviation = sd_percent / 100 * expected_value
+        for scenario in range(0, scenario_number + 1):
+            load_multiplier = data_list[scenario]
+            bus_values = np.random.normal(loc=load_multiplier, scale=standard_deviation, size=num_bus)
+            bus_values = [_ if _ >= 0 else np.mean(bus_values) for _ in bus_values]  # removing negative values if present by chance
+            for bus_index in range(num_bus):
+                load_scenarios_dict[f'scenario_{scenario}'][(bus_index, time_step)] = bus_values[bus_index]
+
+
+    # for generating wind scenarios_dict
+    wind_scenarios_dict = {f'scenario_{_}': {} for _ in range(scenario_number + 1)}  # {scenario_index:{(bus_index, time_index): load_multiplier}
+    num_bus = len(bus_df)
+    scenarios_wind_df = pd.read_csv(scenarios_file_path + "scenarios_wind.csv")
+    for time_step in range(time_steps):
+        data_list = scenarios_wind_df.iloc[time_step].tolist()
+        expected_value = data_list[0]  # first one is expected value
+        standard_deviation = sd_percent / 100 * expected_value
+        for scenario in range(0, scenario_number + 1):
+            wind_multiplier = data_list[scenario]
+            bus_values = np.random.normal(loc=wind_multiplier, scale=standard_deviation, size=num_bus)
+            bus_values = [_ if _ >= 0 else np.mean(bus_values) for _ in bus_values]  # removing negative values if present by chance
+            for bus_index in range(num_bus):
+                wind_scenarios_dict[f'scenario_{scenario}'][(bus_index, time_step)] = bus_values[bus_index]
+
+    # for generating solar scenarios_dict
+
+    solar_scenarios_dict = {f'scenario_{_}': {} for _ in range(scenario_number + 1)}  # {scenario_index:{(bus_index, time_index): load_multiplier}
+    num_bus = len(bus_df)
+    scenarios_solar_df = pd.read_csv(scenarios_file_path + "scenarios_solar.csv")
+    for time_step in range(time_steps):
+        data_list = scenarios_solar_df.iloc[time_step].tolist()
+        expected_value = data_list[0]  # first one is expected value
+        standard_deviation = sd_percent / 100 * expected_value
+        for scenario in range(0, scenario_number + 1):
+            solar_multiplier = data_list[scenario]
+            bus_values = np.random.normal(loc=solar_multiplier, scale=standard_deviation, size=num_bus)
+            bus_values = [_ if _ >= 0 else np.mean(bus_values) for _ in bus_values]  # removing negative values if present by chance
+            for bus_index in range(num_bus):
+                solar_scenarios_dict[f'scenario_{scenario}'][(bus_index, time_step)] = bus_values[bus_index]
+
+    return load_scenarios_dict, wind_scenarios_dict, solar_scenarios_dict
+
 def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
                       wind_gen_index_list,wind_gen_expected_power_multiplier_dict, time_steps,\
                       time_index_load_multiplier_dict, interval_minutes, ramp_percentage):
@@ -251,15 +309,13 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
     model.time_index_expected_load_multiplier = Param(model.Time_index, initialize = time_index_load_multiplier_dict_required)
 
     # dictionary for deterministic time based value for load
-    base_case_load_dict = dict(zip(model.bus_df["py_index"], model.bus_df["Pd"])),  # base load dictionary
-    model.base_case_load_dict = Param(model.Bus_index, initialize = base_case_load_dict[0])
+    base_case_load_dict = dict(zip(model.bus_df["py_index"], model.bus_df["Pd"]))  # base load dictionary
+    model.base_case_load_dict = Param(model.Bus_index, initialize = base_case_load_dict)
     load_bus_time_index_dict = {}
     for time_index in model.Time_index:
         for bus_index in model.Bus_index:
             load_bus_time_index_dict[bus_index, time_index] = model.base_case_load_dict[bus_index] * model.time_index_expected_load_multiplier[time_index]
 
-    # model.load_bus_time_index_dict = Param(initialize = load_bus_time_index_dict) # adding to model
-    #
     ## dictionary required for fast reference
     model.pyomo_bus_index_to_actual_index = dict(zip(model.bus_df["py_index"], model.bus_df["bus_number"]))
     model.actual_bus_index_to_pyomo_bus_index = dict(zip(model.bus_df["bus_number"], model.bus_df["py_index"]))
