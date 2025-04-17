@@ -556,7 +556,7 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
     model.slack_bus_angle_const_ss = Constraint(model.Time_index, rule=slack_bus_angle_assign_rule_ss)
 
     # objective function calling
-    model.objective_cost_ss = Expression(rule=objective_function_rule_ss)
+    model.first_stage_objective = Expression(rule=objective_function_rule_ss)
 
     return model
 
@@ -762,5 +762,5 @@ def second_stage_model(model, wind_power_available_multiplier_dict, load_power_a
 
 
     # objective function calling
-    model.objective_function_second_stage = Expression(rule = objective_function_rule)
+    model.second_stage_objective = Expression(rule = objective_function_rule)
     return model

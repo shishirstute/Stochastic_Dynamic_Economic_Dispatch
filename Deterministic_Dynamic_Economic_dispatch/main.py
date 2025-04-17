@@ -41,7 +41,7 @@ scenarios_file_path = current_working_dir + f"\\..\\Data\\ERCOT_data\\scenarios_
 # will obtain multiplier for load, wind for each bus for each time for each scenario i.e. {scenario:{(bus_ind, time_idx):value}
 load_scenarios_dict, wind_scenarios_dict, solar_scenarios_dict = scenarios_generator(scenarios_file_path, hours_ahead, interval_minutes, bus_df)
 
-
+scenarios_name_list = [f"scenario_{_}" for _ in range(1, scenario_number + 1)] # scenario_name required for EF
 wind_gen_expected_power_multiplier_dict = wind_scenarios_dict['scenario_0'] # scenario_0 is expected value
 load_expected_power_multiplier_dict = load_scenarios_dict['scenario_0'] # scenario_0 is expected value
 
@@ -54,10 +54,6 @@ model = first_stage_model(bus_df = bus_df, gen_df = gen_df, gen_cost_df = gen_co
                           ramp_percentage = ramp_percentage)
 #
 # ##################### second stage ################
-#
-# wind_power_available_multiplier_dict = {(3,0):1,(3,1):0.8} # {0:0.5} # multiplier
-# time_index_available_load_multiplier_dict = {0:1, 1:1} # {0:1, 1:0.9} # multiplying each load in time period point
-
 wind_power_available_multiplier_dict = wind_scenarios_dict['scenario_1']
 load_power_available_multiplier_dict = load_scenarios_dict['scenario_1']
 
@@ -66,7 +62,7 @@ model = second_stage_model(model = model, wind_power_available_multiplier_dict =
                            gen_down_reserve_cost_rate = gen_down_reserve_cost_rate, load_curtail_cost_rate = load_curtail_cost_rate,\
                            wind_curtail_cost_rate = wind_curtail_cost_rate, load_power_available_multiplier_dict = load_power_available_multiplier_dict)
 #
-model.objective_overall = Objective(expr  = model.objective_cost_ss + model.objective_function_second_stage)
+model.objective_overall = Objective(expr  = model.first_stage_objective + model.second_stage_objective, sense = minimize)
 
 
 # useful static dispatch
@@ -77,11 +73,51 @@ model.objective_overall = Objective(expr  = model.objective_cost_ss + model.obje
 # model.gen_Pg_ss[4,0].fix(555.987)
 # #
 
-# model.objective_overall = Objective(expr  = model.objective_cost_ss)
-solver = SolverFactory('gurobi')
-solver.solve(model, tee = True)
+## scenarios related pysp model creation
+def pysp_instance_creation_callback(scenario_name, node_names):
+    ''' this will loads scenario parameter into model for each scenario'''
+    instance = model.clone()
+    for bus_index in instance.Bus_index: # adding laod uncertain values
+        for time_index in instance.Time_index:
+            instance.load_power_available_multiplier[bus_index, time_index] = load_scenarios_dict[scenario_name][(bus_index, time_index)]
 
-print(model.gen_Pg_ss.display())
+    for wind_gen_index in instance.wind_Gen_index: # adding wind uncertain values
+        for time_index in instance.Time_index:
+            instance.wind_power_available_multiplier[wind_gen_index, time_index] = wind_scenarios_dict[scenario_name][(wind_gen_index, time_index)]
+
+    return instance
+
+def pysp_scenario_tree_model_callback():
+    ''' create a nx digraph for scenarios tree'''
+
+    g = nx.DiGraph()
+
+    # first_stage_variables = ["DG_binary_decision_fs[*]", "DG_units_decision_fs[*]", "DG_size_decision_fs[*]", "DG_cost_fs[*]"]
+    first_stage_variables = ["gen_Pg_ss[*,*]", "theta_ss[*,*]","Pij_ss[*,*]"]
+
+    second_stage_variables = ["gen_Pg_plus[*,*]", "gen_Pg_minus[*,*]", "theta[*,*]","Pij[*,*]", "P_load_curtail[*,*]", "wind_power_curtail[*,*]"]
+
+    g.add_node("Root",
+               cost = "first_stage_objective",
+               variables = first_stage_variables,
+               derived_variables = [])
+
+    # for other nodes in second stage
+    for scenario_name in scenarios_name_list:
+        g.add_node(scenario_name,
+                   cost = "second_stage_objective",
+                   variables = second_stage_variables,
+                   derived_variables = [])
+
+        g.add_edge("Root",scenario_name, weight = 1/len(scenarios_name_list))
+
+    return g
+
+
+# model.objective_overall = Objective(expr  = model.objective_cost_ss)
+# solver = SolverFactory('gurobi')
+# solver.solve(model, tee = True)
+# print(model.gen_Pg_ss.display())
 # print(model.wind_power_curtail.display())
 # print(model.gen_Pg_plus.display())
 # print(model.gen_Pg_minus.display())
@@ -90,5 +126,7 @@ print(model.gen_Pg_ss.display())
 #
 # print(model.gen_Pg_plus.display())
 # print(model.gen_Pg_minus.display())
+
+
 
 1+1
