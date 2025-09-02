@@ -10,7 +10,7 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
     mat_data = loadmat(test_case_file_path_mat)
 
     mpc = mat_data["mpc"]
-    baseMVA = mpc["baseMVA"][0][0][0][0]
+    baseMVA = mpc["baseMVA"][0][0][0][0].astype(int)
     bus_data = mpc["bus"][0][0]
     gen_data = mpc["gen"][0][0]
     branch_data = mpc["branch"][0][0]
@@ -145,23 +145,23 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
     # fetching generator cost data
     gen_cost_df = pd.DataFrame()
     gen_cost_df["bus_number"] = gen_data[:,0]
-    gen_cost_df["model"] = gen_cost_data[:,0]
-    gen_cost_df["startUp"] = gen_cost_data[:,1]
-    gen_cost_df["shutdown"] = gen_cost_data[:,2]
-    gen_cost_df["Num_polynomials"] = gen_cost_data[:,3]
+    gen_cost_df["model"] = gen_cost_data[:,0].astype(int)
+    gen_cost_df["startUp"] = gen_cost_data[:,1].astype(float)
+    gen_cost_df["shutdown"] = gen_cost_data[:,2].astype(float)
+    gen_cost_df["Num_polynomials"] = gen_cost_data[:,3].astype(int)
 
     if 3 in gen_cost_df["Num_polynomials"].values:  # assumption here is column has all entries same.
-        gen_cost_df["c1"] = gen_cost_data[:,4]*0 # quadratic cefficient for polynomials
-        gen_cost_df["c2"] = gen_cost_data[:,5] # linear
-        gen_cost_df["c3"] = gen_cost_data[:, 6]  # constant cost
+        gen_cost_df["c1"] = gen_cost_data[:,4].astype(float)*0 # quadratic cefficient for polynomials
+        gen_cost_df["c2"] = gen_cost_data[:,5].astype(float) # linear
+        gen_cost_df["c3"] = gen_cost_data[:, 6].astype(float)  # constant cost
     elif 2 in gen_cost_df["Num_polynomials"].values:
         gen_cost_df["c1"] = 0  # 0 quadratic cefficient for polynomials
-        gen_cost_df["c2"] = gen_cost_data[:, 4]  # linear
-        gen_cost_df["c3"] = gen_cost_data[:, 5]  # constant cost
+        gen_cost_df["c2"] = gen_cost_data[:, 4].astype(float)  # linear
+        gen_cost_df["c3"] = gen_cost_data[:, 5].astype(float)  # constant cost
     elif 1 in gen_cost_df["Num_polynomials"].values:
         gen_cost_df["c1"] = 0  # 0 quadratic cefficient for polynomials
         gen_cost_df["c2"] = 0  #  0 linear
-        gen_cost_df["c3"] = gen_cost_data[:, 4]  # constant cost
+        gen_cost_df["c3"] = gen_cost_data[:, 4].astype(float)  # constant cost
 
     gen_cost_df.insert(0, "py_index", gen_cost_df.index)
 

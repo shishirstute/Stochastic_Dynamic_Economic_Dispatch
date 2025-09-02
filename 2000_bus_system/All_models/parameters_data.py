@@ -7,7 +7,7 @@ import pickle
 # inputs
 test_case_name = "Texas_2000_bus" # "Texas_2000_bus", "IEEE_5_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
-save_scenario_file = True # make true if first time you are generating scenarios
+save_scenario_file = False # make true if first time you are generating scenarios
 
 
 scenario_number = 50 # scenarios number, useful to locate file as well
@@ -48,6 +48,11 @@ starting_time_index =  19399 #19453  #19399 #611  # 737 # from scenario file, wh
 
 # calling function to get require data in pandas data frame
 bus_df, gen_df, gen_cost_df, branch_df, gen_type_df, baseMVA = get_test_data(test_case_file_path_mat = test_case_file_path_mat, load_growth = load_growth, line_rating_multiplier = line_rating_multiplier)
+
+
+
+
+
 
 if consider_only_committed_generator_flag: # considering only generators whose status are 1., now embedded inside model.
     gen_df =gen_df[gen_df["status"]!=0]

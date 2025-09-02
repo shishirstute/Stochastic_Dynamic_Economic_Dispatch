@@ -351,9 +351,52 @@ def plot_cost_HICSS():
     plt.show()
 
 
+def plot_PH_convergence_with_rho():
+    import matplotlib.pyplot as plt
+
+    # Iterations (0 to 35)
+    # iterations = list(range(36))
+
+    # Metric values for rho = 1
+    metric_rho_1 = [0.1497, 0.1189, 0.0389, 0.0106, 0.0077, 0.0033, 0.0012, 0.0010, 0.0014, 0.0021,
+                     0.0020, 0.0019, 0.0020, 0.0020, 0.0018, 0.0018, 0.0018, 0.0002, 0.0010, 0.0018,
+                     0.0018, 0.0020, 0.0002, 0.0017, 0.0020, 0.0021, 0.0022, 0.0022, 0.0021, 0.0021,
+                     0.0021, 0.0019, 0.0019, 0.0018, 0.0018, 0.0019, 0.0018, 0.0018, 0.0019, 0.0008,
+                     0.0008, 0.0012, 0.0018, 0.0019, 0.0018, 0.0017, 0.0017, 0.0011, 0.0010, 0.0008,
+                     0.0012, 0.0012, 0.0019, 0.0017, 0.0017, 0.0010, 0.0011, 0.0018, 0.0017, 0.0017,
+                     0.0011, 0.0019, 0.0017, 0.0017, 0.0017, 0.0017, 0.0017, 0.0019, 0.0018, 0.0018,
+                     0.0017, 0.0017, 0.0016, 0.0015, 0.0015, 0.0015, 0.0014, 0.0014, 0.0014, 0.0014,
+                     0.0012, 0.0012, 0.0012, 0.0001, 0.0012, 0.0012, 0.0012, 0.0019, 0.0018, 0.0018,
+                     0.0019, 0.0018, 0.0018, 0.0018, 0.0017, 0.0014, 0.0013, 0.0013, 0.0013, 0.0012,
+                     0.0011, 0.0011, 0.0010, 0.0009, 0.0008, 0.0008, 0.0008, 0.0000]
+
+    iterations = list(range(1,len(metric_rho_1)+1))
+
+    # Example dummy data for other rho values (replace with your real data)
+    # metric_rho_0_1 = [v * 1.5 for v in metric_rho_1]  # pretend larger
+    # metric_rho_10 = [v * 0.7 for v in metric_rho_1]  # pretend smaller
+
+    # Plotting
+    plt.figure(figsize=(3.5, 2.5))
+    plt.semilogy(iterations, metric_rho_1, label=r'$\rho=1$')  # log scale
+    # plt.semilogy(iterations, metric_rho_0_1, marker='s', label=r'$\rho=0.1$')  # dummy
+    # plt.semilogy(iterations, metric_rho_10, marker='^', label=r'$\rho=10$')  # dummy
+
+    # Formatting
+    plt.xlabel("Iteration", fontsize=10)
+    plt.ylabel("Metric Value", fontsize=10)
+    # plt.title("Convergence Metric vs Iteration for different $\u03C1$", fontsize=14)
+    plt.grid(True, linestyle='--', alpha=0.4)
+    plt.tight_layout()
+    plt.legend()
+    plt.show()
+
 # plot_cost_DED_SDED_HICSS()
-plot_cost_DED_SDED_HICSS_twinx()
+# plot_cost_DED_SDED_HICSS_twinx()
 
 
 # plot_cost()
 # generation_reserves_plot_stack()
+
+# for progressive hedging analysis
+plot_PH_convergence_with_rho()

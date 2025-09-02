@@ -17,7 +17,7 @@ hours_ahead =  num / 4 # how much hour you want to look ahead, 1/4 means 15 minu
 
 single_scenario_deterministic_flag = False # flag whether to solve for single scenario initially or not, just to check.
 simulate_flag = False # if True, fix first stage decision.
-fix_previous_time_dispatch_flag = True # if True, fix previous time dispatch for first stage decisions, useful for static sequential dispatch., if false, all time steps decisions are fixed.
+fix_previous_time_dispatch_flag = False # if True, fix previous time dispatch for first stage decisions, useful for static sequential dispatch., if false, all time steps decisions are fixed.
 method = "ef" # "ph", "deterministic", "ef", required to load file for first stage decisions.
 
 time_steps = int(hours_ahead * 60 / interval_minutes)
@@ -194,8 +194,8 @@ if stochastic == False or single_scenario_deterministic_flag == True:
 
     # saving first stage dispatch results as pickle file
     # print("decisions gen P", gen_Pg_ss_dict)
-    with open(f"{results_dir}/deterministic_first_stage_solutions_start_time_{starting_time_index}.pkl", "wb") as f:
-        pickle.dump(gen_Pg_ss_dict, f)
+    # with open(f"{results_dir}/deterministic_first_stage_solutions_start_time_{starting_time_index}.pkl", "wb") as f:
+    #     pickle.dump(gen_Pg_ss_dict, f)
 
     # getting line flow
     # line_Pij_ss = {}

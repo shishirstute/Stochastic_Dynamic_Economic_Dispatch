@@ -3,5 +3,5 @@
   <component name="Black">
     <option name="sdkName" value="Python 3.11 (Dynamic_Economic_dispatch)" />
   </component>
-  <component name="ProjectRootManager" version="2" project-jdk-name="economic_dispatch" project-jdk-type="Python SDK" />
+  <component name="ProjectRootManager" version="2" project-jdk-name="stochastic" project-jdk-type="Python SDK" />
 </project>

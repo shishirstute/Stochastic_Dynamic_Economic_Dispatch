@@ -10,11 +10,11 @@ from parameters_data import *
 
 
 
-method = "EF" #"PH", "EF"
+method = "PH" #"PH", "EF"
 save_solutions = False # if True, will save first stage solutions in a file
 
 
-for time_interval in range (3,4,1): #range (3,9,3): # saving number in temporary file
+for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary file
 
     with open("temp.txt", "w") as f:
         f.write(str(time_interval))  # convert number to string before writing
@@ -51,6 +51,13 @@ for time_interval in range (3,4,1): #range (3,9,3): # saving number in temporary
         start_time_exc_model = time.time()
         # PH method
         ph = stsolver.solve_ph("gurobi", default_rho=1) # for ph
+
+        # for pyro
+        # ph = stsolver.solve_ph(
+        #     solver="gurobi",
+        #     default_rho=1,
+        #     solver_manager="pyro"  # 🚀 creates dispatcher object in name server
+        # )
         # getting expected cost
 
         expected_cost = stsolver.root_E_obj()
