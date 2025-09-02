@@ -399,4 +399,4 @@ def plot_PH_convergence_with_rho():
 # generation_reserves_plot_stack()
 
 # for progressive hedging analysis
-plot_PH_convergence_with_rho()
+# plot_PH_convergence_with_rho()

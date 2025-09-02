@@ -5,7 +5,7 @@ from plot_results_functions_list import *
 import pickle
 
 # inputs
-test_case_name = "Texas_2000_bus" # "Texas_2000_bus", "IEEE_5_bus"
+test_case_name = "Texas_7000_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
 save_scenario_file = False # make true if first time you are generating scenarios
 
@@ -94,7 +94,7 @@ all_gen_index_list = []
 
 if gen_type_df is not None: # for 2000 bus system # ST is steam turbine, GT is gas turbine, BT is binary cycle,
     for _, row in gen_type_df.iterrows():
-        if row["gen_type"] == ["W2"]:
+        if row["gen_type"] == ["W2"] or row["gen_type"] == ["WT"]: # wind turbine, WT is in 7000 bus system
             wind_gen_index_list.append(row["py_index"])
         elif row["gen_type"] == ["HY"]:
             hydro_gen_index_list.append(row["py_index"])
@@ -104,13 +104,14 @@ if gen_type_df is not None: # for 2000 bus system # ST is steam turbine, GT is g
         all_gen_index_list.append(row["py_index"]) # all generators index
     # to deal with error, now removing generators in wind index list if they are not active, do this in future, for now all generators are assumed to be capable of generation.
 
-    random.seed(1)
-    # adding from S and NC area to increase wind penetration to 20% (now capacity is 18000MW., note that last one is randomly added just to see effect.
-    wind_gen_index_list = list(set(wind_gen_index_list + random.sample(range(119, 180 + 1), int(0.4 * (180 - 119 + 1))) + random.sample(range(180, 261 + 1), int(0.4 * (261 - 180 + 1)))))
+    # random.seed(1)
+    # for 2000 bus, adding from S and NC area to increase wind penetration to 20% (now capacity is 18000MW., note that last one is randomly added just to see effect.
+    # wind_gen_index_list = list(set(wind_gen_index_list + random.sample(range(119, 180 + 1), int(0.4 * (180 - 119 + 1))) + random.sample(range(180, 261 + 1), int(0.4 * (261 - 180 + 1)))))
 
-    # with increase further to 30 % penetration (increasing further 10\%), 0.3 coefficient ofr it.
+    # for 2000 bus, with increase further to 30 % penetration (increasing further 10\%), 0.3 coefficient ofr it.
     # wind_gen_index_list = list(set(wind_gen_index_list + random.sample(range(261, 351 + 1), int(0.3 * (351 - 261 + 1))) + random.sample(range(351, 508 + 1), int(0.3 * (508 - 351 + 1)))))
 
+    # for 2000 bus,
     # with increase further to 40 % penetration, comment above 30% and uncomment below line but keep 10% line same.
     # wind_gen_index_list = list(set(wind_gen_index_list + random.sample(range(261, 351 + 1), int(0.4 * (351 - 261 + 1))) + random.sample(range(351, 508 + 1), int(0.4 * (508 - 351 + 1))) + random.sample(range(508, 543 + 1), int(0.4 * (543 - 508 + 1)))))
 

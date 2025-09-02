@@ -49,13 +49,13 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
 
     ## required data fetching in pandas data frame
     bus_df = pd.DataFrame()
-    bus_df["bus_number"] = bus_data[:,0]
-    bus_df["bus_type"] = bus_data[:,1]
+    bus_df["bus_number"] = bus_data[:,0].astype(int)
+    bus_df["bus_type"] = bus_data[:,1].astype(int)
     bus_df["Pd"] = bus_data[:,2]*load_growth # in MW
     bus_df["Qd"] = bus_data[:,3]
     bus_df["Gs"] = bus_data[:,4]
     bus_df["Bs"] = bus_data[:,5]
-    bus_df["area_num"] = bus_data[:,6]
+    bus_df["area_num"] = bus_data[:,6].astype(int)
     bus_df["Vm"] = bus_data[:,7]
     bus_df["Va"] = bus_data[:,8]
     bus_df["V_base"] = bus_data[:,9]
@@ -144,7 +144,7 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
 
     # fetching generator cost data
     gen_cost_df = pd.DataFrame()
-    gen_cost_df["bus_number"] = gen_data[:,0]
+    gen_cost_df["bus_number"] = gen_data[:,0].astype(int)
     gen_cost_df["model"] = gen_cost_data[:,0].astype(int)
     gen_cost_df["startUp"] = gen_cost_data[:,1].astype(float)
     gen_cost_df["shutdown"] = gen_cost_data[:,2].astype(float)
@@ -163,15 +163,41 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
         gen_cost_df["c2"] = 0  #  0 linear
         gen_cost_df["c3"] = gen_cost_data[:, 4].astype(float)  # constant cost
 
+    elif 6 in gen_cost_df["Num_polynomials"].values:  # for 7000 bus system which has 6 piecewise linear cost
+        gen_cost_df["a1"] = gen_cost_data[:,4].astype(float)
+        gen_cost_df["b1"] = gen_cost_data[:,5].astype(float)
+        gen_cost_df["a2"] = gen_cost_data[:,6].astype(float)
+        gen_cost_df["b2"] = gen_cost_data[:,7].astype(float)
+        gen_cost_df["a3"] = gen_cost_data[:,8].astype(float)
+        gen_cost_df["b3"] = gen_cost_data[:,9].astype(float)
+        gen_cost_df["a4"] = gen_cost_data[:,10].astype(float)
+        gen_cost_df["b4"] = gen_cost_data[:,11].astype(float)
+        gen_cost_df["a5"] = gen_cost_data[:,12].astype(float)
+        gen_cost_df["b5"] = gen_cost_data[:,13].astype(float)
+        gen_cost_df["a6"] = gen_cost_data[:,14].astype(float)
+        gen_cost_df["b6"] = gen_cost_data[:,15].astype(float)
+        # slope and intercept calculation, useful for piecewise linear function expression
+        gen_cost_df["alpha_1"] = (gen_cost_df["b2"] - gen_cost_df["b1"])/(gen_cost_df["a2"] - gen_cost_df["a1"])
+        gen_cost_df["beta_1"] = gen_cost_df["b1"] - gen_cost_df["alpha_1"]*gen_cost_df["a1"]
+        gen_cost_df["alpha_2"] = (gen_cost_df["b3"] - gen_cost_df["b2"]) / (gen_cost_df["a3"] - gen_cost_df["a2"])
+        gen_cost_df["beta_2"] = gen_cost_df["b2"] - gen_cost_df["alpha_2"] * gen_cost_df["a2"]
+        gen_cost_df["alpha_3"] = (gen_cost_df["b4"] - gen_cost_df["b3"]) / (gen_cost_df["a4"] - gen_cost_df["a3"])
+        gen_cost_df["beta_3"] = gen_cost_df["b3"] - gen_cost_df["alpha_3"] * gen_cost_df["a3"]
+        gen_cost_df["alpha_4"] = (gen_cost_df["b5"] - gen_cost_df["b4"]) / (gen_cost_df["a5"] - gen_cost_df["a4"])
+        gen_cost_df["beta_4"] = gen_cost_df["b4"] - gen_cost_df["alpha_4"] * gen_cost_df["a4"]
+        gen_cost_df["alpha_5"] = (gen_cost_df["b6"] - gen_cost_df["b5"]) / (gen_cost_df["a6"] - gen_cost_df["a5"])
+        gen_cost_df["beta_5"] = gen_cost_df["b5"] - gen_cost_df["alpha_5"] * gen_cost_df["a5"]
+
+
     gen_cost_df.insert(0, "py_index", gen_cost_df.index)
 
 
-    ## generator type
+    ## generator type # ST is steam turbine, GT is gas turbine, BT is binary cycle, WT wind turbine, PV is solar,
     gen_type_df = None
     if gen_type is not None:
         try:
             gen_type_df = pd.DataFrame()
-            gen_type_df["bus_number"] = gen_data[:,0]
+            gen_type_df["bus_number"] = gen_data[:,0].astype(int)
             gen_type_df["gen_type"] = gen_type[:,0]
             gen_type_df.insert(0, "py_index", gen_type_df.index)
         except:
@@ -206,8 +232,8 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
                 If both parameters are zero, it is unconstrained.)'''
 
     branch_df = pd.DataFrame()
-    branch_df["from_bus"] = branch_data[:,0]
-    branch_df["to_bus"] = branch_data[:,1]
+    branch_df["from_bus"] = branch_data[:,0].astype(int)
+    branch_df["to_bus"] = branch_data[:,1].astype(int)
     branch_df["branch_index"] = branch_df["from_bus"].astype(str) + "#" + branch_df["to_bus"].astype(str) # creating line index
     branch_df["r"] = branch_data[:,2] # in pu
     branch_df["x"] = branch_data[:,3] # in pu
