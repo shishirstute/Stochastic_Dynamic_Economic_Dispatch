@@ -10,7 +10,7 @@ from parameters_data import *
 
 
 
-method = "PH" #"PH", "EF"
+method_solve = "EF" #"PH", "EF"
 save_solutions = False # if True, will save first stage solutions in a file
 
 
@@ -32,7 +32,7 @@ for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary
     # sopts["mipgap"] = 0.0005
     # sopts["FeasibilityTol"] = 1e-8
     # sopts["ScaleFlag"] = 1
-    if method == "EF":
+    if method_solve == "EF":
         start_time_exc_model = time.time()
         ef_sol = stsolver.solve_ef("gurobi", sopts=sopts, tee=True)
         # getting expected cost
@@ -44,7 +44,7 @@ for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary
         print("The expected objective value is", expected_cost)
 
 
-    if method == "PH":
+    if method_solve == "PH":
         # phopts = dict()
         # phopts["verbose"] = True
 
@@ -110,7 +110,7 @@ for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary
     # print(stsolver.ef_instance.scenario_1.gen_Pg_ss.display())
 
     # getting results for stochatic model
-    if (save_solutions == True) and (method == "EF"):
+    if (save_solutions == True) and (method_solve == "EF"):
         gen_Pg_ss_dict = {} # generation
         for time_index in stsolver.ef_instance.scenario_1.Time_index:
             for bus_index in stsolver.ef_instance.scenario_1.Gen_index:
@@ -126,7 +126,7 @@ for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary
 
         # print(gen_Pg_ss_dict)
 
-    if (save_solutions == True) and (method == "PH"):
+    if (save_solutions == True) and (method_solve == "PH"):
         gen_Pg_ss_dict = {}  # generation
         for time_index in main.model.Time_index:
             for bus_index in main.model.Gen_index:

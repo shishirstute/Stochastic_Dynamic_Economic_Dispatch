@@ -498,10 +498,28 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
     # model.gen_status = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["status"])))
     model.gen_Pmax = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmax"])), within = Any)
     model.gen_Pmin = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmin"])), within = Any)
-    model.gen_cost = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"],
-                                                                zip(model.gen_cost_df["c1"], model.gen_cost_df["c2"],
-                                                                    model.gen_cost_df[
-                                                                        "c3"]))), within = Any)  # polynomials function is used, quadratic
+
+    if not 1 in model.gen_cost_df["model"].tolist(): # if no piecewise linear cost model is present and quadratic present.
+        model.gen_cost = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"],
+                                                                    zip(model.gen_cost_df["c1"], model.gen_cost_df["c2"],
+                                                                        model.gen_cost_df[
+                                                                            "c3"]))), within = Any)  # polynomials function is used, quadratic
+
+    else: # for piecewise linear model, slopes and interecept info required to model cost, below 5 functions are for 7000 bus system where 6 pairs are provided
+        model.gen_cost_alpha_1 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_1"])), within = Any)
+        model.gen_cost_beta_1 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_1"])), within=Any)
+        model.gen_cost_alpha_2 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_2"])), within=Any)
+        model.gen_cost_beta_2 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_2"])), within=Any)
+        model.gen_cost_alpha_3 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_3"])), within=Any)
+        model.gen_cost_beta_3 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_3"])), within=Any)
+        model.gen_cost_alpha_4 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_4"])), within=Any)
+        model.gen_cost_beta_4 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_4"])), within=Any)
+        model.gen_cost_alpha_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_5"])), within=Any)
+        model.gen_cost_beta_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_5"])), within=Any)
+
+        # for regultion cost related, use last pair rate
+        model.gen_regulation_cost_piecewise_related = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["b6"]/model.gen_cost_df["a6"])), within=Any)
+
     model.gen_ramp = Param(model.Gen_index, initialize=ramp_percentage_dict, within = Any) # it should be dictionary as well
     # model.gen_cost_polynomial = Param(model.Gen_index, initialize=dict(
     #     zip(model.gen_df["py_index"], model.gen_cost_df["Num_polynomials"])))
@@ -673,22 +691,6 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
     def slack_bus_angle_assign_rule_ss(model, time_index):
         return model.theta_ss[model.slack_bus, time_index] == model.slack_bus_angle
 
-    ###### Objective function #####
-
-    # for quadratic cost polynomial 2
-    def objective_function_rule_ss(model):
-        return sum(model.gen_cost[_][0] * model.gen_Pg_ss[_, time_index] ** 2 + model.gen_cost[_][1] * model.gen_Pg_ss[_,time_index] \
-                   + model.gen_cost[_][2] + model.gen_curtail_ss[_, time_index]*model.gen_curtail_cost_rate for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) + sum(model.load_curtail_ss[_,time_index]*model.load_curtail_cost_rate\
-                   for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_,time_index]*model.wind_curtail_cost_rate for _ in\
-                   model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_,time_index]*model.solar_curtail_cost_rate for _ in\
-                   model.solar_Gen_index for time_index in model.Time_index)
-
-
-
-    # # for linear cost polynomial 1
-    # def objective_function_rule_ss(model):
-    #     return sum(model.gen_cost[_][0]*model.gen_Pg_ss[_] + model.gen_cost[_][1] for _ in model.Gen_index)
-
     ## constraints calling
     # power balance
     model = power_balance_constraint(model=model)
@@ -739,8 +741,103 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
     # slack bus angle constraint
     model.slack_bus_angle_const_ss_const = Constraint(model.Time_index, rule=slack_bus_angle_assign_rule_ss)
 
+
+
+
+    # objective function
+
+    # for quadratic cost polynomial 2
+    # def objective_function_rule_ss(model):
+    #     if not 1 in model.gen_cost_df["model"].tolist(): # if no piecewise linear cost model is present
+    #         model.first_stage_objective =  sum(model.gen_cost[_][0] * model.gen_Pg_ss[_, time_index] ** 2 + model.gen_cost[_][1] * model.gen_Pg_ss[_,time_index] \
+    #                    + model.gen_cost[_][2] + model.gen_curtail_ss[_, time_index]*model.gen_curtail_cost_rate for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index)\
+    #                    + sum(model.load_curtail_ss[_,time_index]*model.load_curtail_cost_rate\
+    #                    for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_,time_index]*model.wind_curtail_cost_rate for _ in\
+    #                    model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_,time_index]*model.solar_curtail_cost_rate for _ in\
+    #                    model.solar_Gen_index for time_index in model.Time_index)
+    #         return model
+    #
+    #     else: # modeled for 6 pairs of piecewise related to 7000 bus system, added on 9/2/2025
+    #         # define variable first
+    #         model.gen_cost_piecewise = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals)
+    #
+    #         # writing objective function
+    #         model.first_stage_objective = sum(model.gen_cost_piecewise[_, time_index] + model.gen_curtail_ss[_, time_index] * model.gen_curtail_cost_rate\
+    #                                           for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+    #                                           + sum(model.load_curtail_ss[_, time_index] * model.load_curtail_cost_rate \
+    #                                           for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_, time_index] * model.wind_curtail_cost_rate \
+    #                                           for _ in model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_, time_index] * model.solar_curtail_cost_rate\
+    #                                           for _ in model.solar_Gen_index for time_index in model.Time_index)
+    #
+    #         # now adding constraints
+    #         model.piecewise_linear_cost_constraint_ss = ConstraintList()
+    #         for gen_index in model.Gen_index_exc_wind_solar:
+    #             for time_index in model.Time_index:
+    #                 # five functions modeled with epigraph
+    #                 model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_1[gen_index]*model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_1[gen_index])
+    #                 model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_2[gen_index]*model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_2[gen_index])
+    #                 model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_3[gen_index]*model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_3[gen_index])
+    #                 model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_4[gen_index]*model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_4[gen_index])
+    #                 model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_5[gen_index]*model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_5[gen_index])
+    #
+    #         return model
+
+    # ------------- BEFORE objective section -------------
+    is_piecewise = (1 in model.gen_cost_df["model"].tolist())
+
+    if is_piecewise:
+        # declare the epigraph var once (outside the expr rule)
+        model.gen_cost_piecewise = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals)
+
+        # add epigraph constraints once (outside the expr rule)
+        model.piecewise_linear_cost_constraint_ss = ConstraintList()
+        for g in model.Gen_index_exc_wind_solar:
+            for t in model.Time_index:
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise[g, t] >= model.gen_cost_alpha_1[g] * model.gen_Pg_ss[g, t] + model.gen_cost_beta_1[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise[g, t] >= model.gen_cost_alpha_2[g] * model.gen_Pg_ss[g, t] + model.gen_cost_beta_2[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise[g, t] >= model.gen_cost_alpha_3[g] * model.gen_Pg_ss[g, t] + model.gen_cost_beta_3[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise[g, t] >= model.gen_cost_alpha_4[g] * model.gen_Pg_ss[g, t] + model.gen_cost_beta_4[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise[g, t] >= model.gen_cost_alpha_5[g] * model.gen_Pg_ss[g, t] + model.gen_cost_beta_5[g]
+                )
+
+    def first_stage_cost_expr(m):
+        if not is_piecewise:
+            return (
+                    sum(m.gen_cost[g][0] * m.gen_Pg_ss[g, t] ** 2 + m.gen_cost[g][1] * m.gen_Pg_ss[g, t] + m.gen_cost[g][2]
+                        + m.gen_curtail_ss[g, t] * m.gen_curtail_cost_rate
+                        for g in m.Gen_index_exc_wind_solar for t in m.Time_index)
+                    + sum(m.load_curtail_ss[i, t] * m.load_curtail_cost_rate for i in m.Bus_index for t in m.Time_index)
+                    + sum(m.wind_curtail_ss[g, t] * m.wind_curtail_cost_rate for g in m.wind_Gen_index for t in m.Time_index)
+                    + sum(m.solar_curtail_ss[g, t] * m.solar_curtail_cost_rate for g in m.solar_Gen_index for t in m.Time_index)
+            )
+        else:
+            return (
+                    sum(m.gen_cost_piecewise[g, t] + m.gen_curtail_ss[g, t] * m.gen_curtail_cost_rate
+                        for g in m.Gen_index_exc_wind_solar for t in m.Time_index)
+                    + sum(m.load_curtail_ss[i, t] * m.load_curtail_cost_rate for i in m.Bus_index for t in m.Time_index)
+                    + sum(m.wind_curtail_ss[g, t] * m.wind_curtail_cost_rate for g in m.wind_Gen_index for t in m.Time_index)
+                    + sum(m.solar_curtail_ss[g, t] * m.solar_curtail_cost_rate for g in m.solar_Gen_index for t in m.Time_index)
+            )
+
+    #  Expression component
+    model.first_stage_objective = Expression(rule=first_stage_cost_expr)
+
+    # # for linear cost polynomial 1
+    # def objective_function_rule_ss(model):
+    #     return sum(model.gen_cost[_][0]*model.gen_Pg_ss[_] + model.gen_cost[_][1] for _ in model.Gen_index)
+
+
     # objective function calling
-    model.first_stage_objective = Expression(rule=objective_function_rule_ss)
+    # model = objective_function_rule_ss(model = model)
 
     return model
 
@@ -754,17 +851,33 @@ def second_stage_model(model, wind_power_available_multiplier_dict, load_power_a
     model.gen_up_reserve_capacity = Param(model.Gen_index_exc_wind_solar, model.Time_index, initialize = model.power_bigM) # will replace later with values
     # lower reserve capacity of generator
     model.gen_down_reserve_capacity = Param(model.Gen_index_exc_wind_solar, model.Time_index, initialize = model.power_bigM)
-    model.generator_up_reserve_cost_multiplier = Param(initialize=generator_up_reserve_cost_multiplier, within=Any)  # multiplier for up reserve cost
+    # model.generator_up_reserve_cost_multiplier = Param(initialize=generator_up_reserve_cost_multiplier, within=Any)  # not utilized # multiplier for up reserve cost
 
-    if not flat_regulation_cost_flag:
-        # regulating reserve cost of generator, should be higher than maximum cost of genertor
-        model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_up_reserve_cost_multiplier*model.gen_cost[_][1] for _ in model.Gen_index}) # initialize it with cost to increase generation
-        # regulating down reserve cost of generator, should be higher than maximum price of generator cost
-        model.gen_down_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_down_reserve_cost_multiplier*model.gen_cost[_][1] for _ in model.Gen_index}) # initialize it with cost to reduce generation
-    else:
-        model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})  # initialize it with cost to increase generation
-        # regulating down reserve cost of generator, should be higher than maximum price of generator cost
-        model.gen_down_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})
+    if 1 in model.gen_cost_df["model"].tolist():  # if piecewise linear cost model is present, useful for 7000 bus system
+        # regulation cost for generator
+        if not flat_regulation_cost_flag:
+            # regulating reserve cost of generator, should be higher than maximum cost of genertor
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_up_reserve_cost_multiplier*model.gen_regulation_cost_piecewise_related[_]  for _ in model.Gen_index}) # initialize it with cost to increase generation
+            # regulating down reserve cost of generator, should be higher than maximum price of generator cost
+            model.gen_down_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_down_reserve_cost_multiplier*model.gen_regulation_cost_piecewise_related[_]  for _ in model.Gen_index}) # initialize it with cost to reduce generation
+        else:
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})  # initialize it with cost to increase generation
+            # regulating down reserve cost of generator, should be higher than maximum price of generator cost
+            model.gen_down_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})
+
+    else: # if piecewise is not present, useful for other bus system
+        if not flat_regulation_cost_flag:
+            # regulating reserve cost of generator, should be higher than maximum cost of genertor
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_up_reserve_cost_multiplier*model.gen_cost[_][1] for _ in model.Gen_index}) # initialize it with cost to increase generation
+            # regulating down reserve cost of generator, should be higher than maximum price of generator cost
+            model.gen_down_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_down_reserve_cost_multiplier*model.gen_cost[_][1] for _ in model.Gen_index}) # initialize it with cost to reduce generation
+        else:
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})  # initialize it with cost to increase generation
+            # regulating down reserve cost of generator, should be higher than maximum price of generator cost
+            model.gen_down_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})
+
+
+
 
     # using available wind power dict for required/considered time only, just fopr generalization so that no need to define separate dictionary from main file to each different time scenario
     wind_power_available_multiplier_dict_required = {(gen_index, time_index):wind_power_available_multiplier_dict[gen_index, time_index] for gen_index in model.wind_Gen_index\
@@ -999,15 +1112,21 @@ def second_stage_model(model, wind_power_available_multiplier_dict, load_power_a
     return model
 
 
-def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
-                      wind_gen_index_list,wind_gen_expected_power_multiplier_dict, time_steps,\
-                      load_expected_power_multiplier_dict, interval_minutes, ramp_percentage_dict,reserve_cost_multiplier,\
-                             load_curtail_cost_rate,wind_curtail_cost_rate):
-    ''' creates and return the first stage model'''
+def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, baseMVA,\
+                      wind_gen_index_list, wind_gen_expected_power_multiplier_dict, solar_gen_expected_power_multiplier_dict, time_steps,\
+                      load_expected_power_multiplier_dict, interval_minutes, ramp_percentage_dict, flat_regulation_cost_flag, \
+                      load_curtail_cost_rate, wind_curtail_cost_rate, solar_curtail_cost_rate, gen_curtail_cost_rate, solar_gen_index_list,\
+                      consider_only_committed_generator_flag, reserve_cost_multiplier,generator_up_reserve_cost_multiplier,\
+                      reserve_required_percent_for_deterministic):
+
+    ''' creates and return the first stage model, updated by shishir to make general on 9/2/2025'''
 
     # modeling
 
     model = ConcreteModel()
+
+    # loading flags
+    # model.consider_only_committed_generator_flag = consider_only_committed_generator_flag
 
     # loading data
     model.bus_df = bus_df
@@ -1016,46 +1135,59 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
     model.branch_df = branch_df
     # model.ramp_percentage =  ramp_percentage
     model.interval_minutes = interval_minutes  # in minutes
-    model.load_curtail_cost_rate = load_curtail_cost_rate
-    model.wind_curtail_cost_rate = wind_curtail_cost_rate
-
+    model.load_curtail_cost_rate = Param(initialize=load_curtail_cost_rate, within=Any)
+    model.wind_curtail_cost_rate = Param(initialize=wind_curtail_cost_rate, within=Any)
+    model.solar_curtail_cost_rate = Param(initialize=solar_curtail_cost_rate, within=Any)
+    model.gen_curtail_cost_rate = Param(initialize=gen_curtail_cost_rate, within=Any)
 
     # Sets
-    model.Time_index = Set(initialize = range(time_steps)) # time steps considered 0,1,2...
-    model.Bus_index = Set(initialize=model.bus_df["py_index"]) # 0,1,2,..
-    model.Branch_index = Set(initialize=model.branch_df["py_index"]) # 0,1,2,...
-    model.Gen_index = Set(initialize=model.gen_df["py_index"]) # 0,1,2,...
-    model.wind_Gen_index = Set(initialize = wind_gen_index_list) # index of wind generator # wind py index for eg, 3,6,8,.
-    model.Gen_index_exc_wind_solar = model.Gen_index - model.wind_Gen_index # excluding wind generator
+    model.Time_index = Set(initialize=range(time_steps))  # time steps considered 0,1,2...
+    model.Bus_index = Set(initialize=model.bus_df["py_index"])  # 0,1,2,..
+    model.Branch_index = Set(initialize=model.branch_df["py_index"])  # 0,1,2,...
+    model.Gen_index = Set(initialize=model.gen_df["py_index"])  # 0,1,2,...
 
+    # if model.consider_only_committed_generator_flag:
+    #     model.Gen_index = Set(initialize=model.gen_df[model.gen_df["status"] == 1]["py_index"])
+
+    model.wind_Gen_index = Set(initialize=wind_gen_index_list)  # index of wind generator # wind py index for eg, 3,6,8,.
+    model.solar_Gen_index = Set(initialize=solar_gen_index_list)
+    model.Gen_index_exc_wind_solar = model.Gen_index - model.wind_Gen_index - model.solar_Gen_index  # excluding wind and solar generator
 
     # parameters
-    model.nBranches = Param(initialize=len(model.branch_df))
-    model.nBuses = Param(initialize=len(model.bus_df))
-    model.nGens = Param(initialize=len(model.gen_df))
-    model.deg2rad = Param(initialize=math.pi / 180)
-    model.baseMVA = Param(initialize=baseMVA)
-    model.slack_bus = Param(initialize=bus_df[bus_df["bus_type"] == 3]["py_index"].iat[0])  # pyomo index of slack bus
-    model.slack_bus_angle = Param(initialize=0)
+    model.nBranches = Param(initialize=len(model.branch_df), within=Any)
+    model.nBuses = Param(initialize=len(model.bus_df), within=Any)
+    model.nGens = Param(initialize=len(model.gen_df), within=Any)
+    model.deg2rad = Param(initialize=math.pi / 180, within=Any)
+    model.baseMVA = Param(initialize=baseMVA, within=Any)
+    model.slack_bus = Param(initialize=bus_df[bus_df["bus_type"] == 3]["py_index"].iat[0], within=Any)  # pyomo index of slack bus
+    model.slack_bus_angle = Param(initialize=0, within=Any)
     # model.ramp_percentage = Param(model.Gen_index, initialize = ramp_percentage_dict) # ramp percentage for each generator
     # using expected wind power dict for required/considered time only, just fopr geenralixation so that no need to define separate dictionary from main file to each different stime scenario
-    wind_gen_expected_power_multiplier_dict_required = {(gen_index, time_index):wind_gen_expected_power_multiplier_dict[gen_index, time_index] for gen_index in model.wind_Gen_index\
-                                         for time_index in model.Time_index}
-    model.expected_wind_power_multiplier = Param(model.wind_Gen_index, model.Time_index, initialize = wind_gen_expected_power_multiplier_dict_required) # wind, time: value
-    expected_power_multiplier_dict_required = {(bus_index, time_index): load_expected_power_multiplier_dict[bus_index, time_index] for bus_index in model.Bus_index \
+    wind_gen_expected_power_multiplier_dict_required = {(gen_index, time_index): wind_gen_expected_power_multiplier_dict[gen_index, time_index] for gen_index in model.wind_Gen_index \
                                                         for time_index in model.Time_index}
-    model.expected_load_power_multiplier = Param(model.Bus_index, model.Time_index, initialize = expected_power_multiplier_dict_required) # load, time: value
-    model.reserve_cost_multiplier = Param(initialize = reserve_cost_multiplier)
+    model.expected_wind_power_multiplier = Param(model.wind_Gen_index, model.Time_index, initialize=wind_gen_expected_power_multiplier_dict_required, within=Any)  # wind, time: value
+
+    # using expected solar power dict for required/considered time only, just fopr geenralixation so that no need to define separate dictionary from main file to each different stime scenario
+    solar_gen_expected_power_multiplier_dict_required = {(gen_index, time_index): solar_gen_expected_power_multiplier_dict[gen_index, time_index] for gen_index in \
+                                                         model.solar_Gen_index for time_index in model.Time_index}
+    model.expected_solar_power_multiplier = Param(model.solar_Gen_index, model.Time_index, \
+                                                  initialize=solar_gen_expected_power_multiplier_dict_required, within=Any)  # solar, time: value
+
+    # for load
+    expected_power_multiplier_dict_required = {(bus_index, time_index): load_expected_power_multiplier_dict[bus_index, time_index] for bus_index in model.Bus_index \
+                                               for time_index in model.Time_index}
+    model.expected_load_power_multiplier = Param(model.Bus_index, model.Time_index, initialize=expected_power_multiplier_dict_required, within=Any)  # load, time: value
+
     # dictionary for deterministic time based value for load
     base_case_load_dict = dict(zip(model.bus_df["py_index"], model.bus_df["Pd"]))  # base load dictionary
-    model.base_case_load_dict = Param(model.Bus_index, initialize = base_case_load_dict)
+    model.base_case_load_dict = Param(model.Bus_index, initialize=base_case_load_dict, within=Any)
 
     # finding total load, will be required to find reserve value
     total_load_time_index = {}
     for time_index in model.Time_index:
-        total_load_time_index[time_index] = sum(model.base_case_load_dict[bus_index]*model.expected_load_power_multiplier[bus_index,time_index] for bus_index in model.Bus_index)
-    model.total_load = Param(model.Time_index, initialize=total_load_time_index)  # total load for each time index
-    model.reserve_required = Param(model.Time_index, initialize = {time_index: 0.1*model.total_load[time_index] for time_index in model.Time_index}) # reserve required is 10% of total load
+        total_load_time_index[time_index] = sum(model.base_case_load_dict[bus_index] * model.expected_load_power_multiplier[bus_index, time_index] for bus_index in model.Bus_index)
+    model.total_load = Param(model.Time_index, initialize=total_load_time_index, within=Any)  # total load for each time index
+    model.reserve_required = Param(model.Time_index, initialize={time_index: reserve_required_percent_for_deterministic/100 * model.total_load[time_index] for time_index in model.Time_index})  # reserve required is 10% of total load
 
     # # load_bus_time_index_dict = {}
     # load_bus_time_index_dict = {}
@@ -1069,48 +1201,57 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
     model.pyomo_bus_index_to_actual_index = dict(zip(model.bus_df["py_index"], model.bus_df["bus_number"]))
     model.actual_bus_index_to_pyomo_bus_index = dict(zip(model.bus_df["bus_number"], model.bus_df["py_index"]))
 
-
-    model.bus_type = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["bus_type"])))
-    model.bus_conductance = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["Gs"])))
-    model.bus_susceptance = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["Bs"])))
+    model.bus_type = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["bus_type"])), within=Any)
+    model.bus_conductance = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["Gs"])), within=Any)
+    model.bus_susceptance = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["Bs"])), within=Any)
 
     # fast reference to pyomo line index from from bus line index
     model.from_to_bus_To_pyomo_index = {(row["from_bus"], row["to_bus"]): row["py_index"] for index, row in
                                         model.branch_df.iterrows()}
 
     # assigning parameters to each line
-    model.from_bus = Param(model.Branch_index,
-                           initialize=dict(zip(model.branch_df["py_index"], model.branch_df["from_bus"])))
-    model.to_bus = Param(model.Branch_index,
-                         initialize=dict(zip(model.branch_df["py_index"], model.branch_df["to_bus"])))
-    model.branch_r = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["r"])))
-    model.branch_x = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["x"])))
-    model.branch_b = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["b"])))
-    model.branch_rating = Param(model.Branch_index,
-                                initialize=dict(zip(model.branch_df["py_index"], model.branch_df["line_rate"])))
-    model.branch_tap_ratio = Param(model.Branch_index,
-                                   initialize=dict(zip(model.branch_df["py_index"], model.branch_df["off_tap"])))
-    model.branch_phase_shift = Param(model.Branch_index,
-                                     initialize=dict(zip(model.branch_df["py_index"], model.branch_df["phase_shift"])))
-    model.branch_status = Param(model.Branch_index,
-                                initialize=dict(zip(model.branch_df["py_index"], model.branch_df["status"])))
-    model.branch_min_angle = Param(model.Branch_index,
-                                   initialize=dict(zip(model.branch_df["py_index"], model.branch_df["min_angle_diff"]))) # angle in degree here
-    model.branch_max_angle = Param(model.Branch_index,
-                                   initialize=dict(zip(model.branch_df["py_index"], model.branch_df["max_angle_diff"]))) # angle in degree here
+    model.from_bus = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["from_bus"])), within=Any)
+    model.to_bus = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["to_bus"])), within=Any)
+    model.branch_r = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["r"])), within=Any)
+    model.branch_x = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["x"])), within=Any)
+    model.branch_b = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["b"])), within=Any)
+    model.branch_rating = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["line_rate"])), within=Any)
+    model.branch_tap_ratio = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["off_tap"])), within=Any)
+    model.branch_phase_shift = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["phase_shift"])), within=Any)
+    model.branch_status = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["status"])), within=Any)
+    model.branch_min_angle = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["min_angle_diff"])), within=Any)  # angle in degree here
+    model.branch_max_angle = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["max_angle_diff"])), within=Any)  # angle in degree here
 
     # generators parameters loading
     # model.gen_bus = Param(model.Gen_index, initialize = dict(zip(model.gen_df["py_index"], model.gen_df["bus_number"]))) # this is actual bus number
     # model.sch_gen_Pg = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pg"])))
     # model.sch_gen_Qg = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Qg"])))
     # model.gen_status = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["status"])))
-    model.gen_Pmax = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmax"])))
-    model.gen_Pmin = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmin"])))
-    model.gen_cost = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"],
-                                                                zip(model.gen_cost_df["c1"], model.gen_cost_df["c2"],
-                                                                    model.gen_cost_df[
-                                                                        "c3"]))))  # polynomials function is used, quadratic
-    model.gen_ramp = Param(model.Gen_index, initialize=ramp_percentage_dict) # it should be dictionary as well
+    model.gen_Pmax = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmax"])), within=Any)
+    model.gen_Pmin = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmin"])), within=Any)
+
+    if not 1 in model.gen_cost_df["model"].tolist():  # if no piecewise linear cost model is present and quadratic present.
+        model.gen_cost = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"],
+                                                                    zip(model.gen_cost_df["c1"], model.gen_cost_df["c2"],
+                                                                        model.gen_cost_df[
+                                                                            "c3"]))), within=Any)  # polynomials function is used, quadratic
+
+    else:  # for piecewise linear model, slopes and interecept info required to model cost, below 5 functions are for 7000 bus system where 6 pairs are provided
+        model.gen_cost_alpha_1 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_1"])), within=Any)
+        model.gen_cost_beta_1 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_1"])), within=Any)
+        model.gen_cost_alpha_2 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_2"])), within=Any)
+        model.gen_cost_beta_2 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_2"])), within=Any)
+        model.gen_cost_alpha_3 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_3"])), within=Any)
+        model.gen_cost_beta_3 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_3"])), within=Any)
+        model.gen_cost_alpha_4 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_4"])), within=Any)
+        model.gen_cost_beta_4 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_4"])), within=Any)
+        model.gen_cost_alpha_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_5"])), within=Any)
+        model.gen_cost_beta_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_5"])), within=Any)
+
+        # for regultion cost related, use last pair rate
+        model.gen_regulation_cost_piecewise_related = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["b6"] / model.gen_cost_df["a6"])), within=Any)
+
+    model.gen_ramp = Param(model.Gen_index, initialize=ramp_percentage_dict, within=Any)  # it should be dictionary as well
     # model.gen_cost_polynomial = Param(model.Gen_index, initialize=dict(
     #     zip(model.gen_df["py_index"], model.gen_cost_df["Num_polynomials"])))
 
@@ -1124,27 +1265,46 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
             bus_index_generator_index_list[py_bus_index] = []
         bus_index_generator_index_list[py_bus_index].append(gen_py_index)
 
+
+
+
+    if 1 in model.gen_cost_df["model"].tolist():  # if piecewise linear cost model is present, useful for 7000 bus system
+        # regulation cost for generator
+        if not flat_regulation_cost_flag:
+            # regulating reserve cost of generator, should be higher than maximum cost of genertor
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_up_reserve_cost_multiplier*model.gen_regulation_cost_piecewise_related[_]  for _ in model.Gen_index}) # initialize it with cost to increase generation
+        else:
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})  # initialize it with cost to increase generation
+
+
+    else: # if piecewise is not present, useful for other bus system
+        if not flat_regulation_cost_flag:
+            # regulating reserve cost of generator, should be higher than maximum cost of genertor
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize = {_:generator_up_reserve_cost_multiplier*model.gen_cost[_][1] for _ in model.Gen_index}) # initialize it with cost to increase generation
+
+        else:
+            model.gen_up_reserve_cost_rate = Param(model.Gen_index, initialize={_ : flat_regulation_cost for _ in model.Gen_index})  # initialize it with cost to increase generation
+
+
+
+
     # py bus index : py generator index list
-    model.bus_generators_index_list = Param(model.Bus_index,
-                                            initialize=bus_index_generator_index_list)  # all are py index stored in model
-
-
+    model.bus_generators_index_list = Param(model.Bus_index, initialize=bus_index_generator_index_list, within=Any)  # all are py index stored in model
 
     # processed heuristics values based on system size
-    model.line_rating_max = Param(initialize = sum(model.gen_Pmax[_] for _ in model.gen_Pmax)) # max line rating used when nothing is given
-    model.power_bigM = Param(initialize = sum(model.gen_Pmax[_] for _ in model.gen_Pmax)) # power big M variable
-
+    model.line_rating_max = Param(initialize=float(sum(model.gen_Pmax[_] for _ in model.gen_Pmax)), within=Any)  # max line rating used when nothing is given
+    model.power_bigM = Param(initialize=float(sum(model.gen_Pmax[_] for _ in model.gen_Pmax)), within=Any)  # power big M variable
 
     ######################## Declaring Pyomo variables #################
 
     model.gen_Pg_ss = Var(model.Gen_index, model.Time_index, within=NonNegativeReals)  # generation from generator
+    model.gen_reserve_ss = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals)  # reserve from generator
     model.theta_ss = Var(model.Bus_index, model.Time_index, bounds=(-2 * math.pi, 2 * math.pi), within=Reals)
     model.Pij_ss = Var(model.Branch_index, model.Time_index, bounds=(-model.line_rating_max, model.line_rating_max), within=Reals)
-    model.gen_reserve_ss = Var(model.Gen_index, model.Time_index, within=NonNegativeReals)  # reserve from generator
     model.load_curtail_ss = Var(model.Bus_index, model.Time_index, within=NonNegativeReals)  # load curtailment from bus
     model.wind_curtail_ss = Var(model.wind_Gen_index, model.Time_index, within=NonNegativeReals)  # wind curtailment from bus
-
-
+    model.solar_curtail_ss = Var(model.solar_Gen_index, model.Time_index, within=NonNegativeReals)  # solar curtailment from bus
+    model.gen_curtail_ss = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals)  # generator curtailment from bus
 
     ################################## Constraints ####################
 
@@ -1162,10 +1322,12 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
 
             # finding wind generator index list connected to this bus
             if generators_list is not None:
-                generators_list_wind = generators_list - model.Gen_index_exc_wind_solar
-                generators_list_exclude_wind_solar = generators_list - generators_list_wind
+                generators_list_wind = generators_list - model.Gen_index_exc_wind_solar - model.solar_Gen_index  # check later
+                generators_list_solar = generators_list - model.Gen_index_exc_wind_solar - model.wind_Gen_index
+                generators_list_exclude_wind_solar = generators_list - generators_list_wind - generators_list_solar
             else:
                 generators_list_wind = None
+                generators_list_solar = None
                 generators_list_exclude_wind_solar = None
 
             actual_bus_number = model.pyomo_bus_index_to_actual_index[bus_index]
@@ -1183,28 +1345,42 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
             if generators_list_wind is None:
                 generators_list_wind = []  # assign to empty ;ist if None to deal with error
 
-            for time_index in model.Time_index: # for all time,  added load curtail, wind curtail both
+            if generators_list_solar is None:
+                generators_list_solar = []  # assign to empty ;ist if None to deal with error
 
-                model.power_balance_ss.add(sum(model.gen_Pg_ss[_,time_index] for _ in generators_list_exclude_wind_solar)\
-                                           + sum(model.gen_Pg_ss[_,time_index] - model.wind_curtail_ss[_,time_index] for _ in generators_list_wind)\
-                                           + sum(model.Pij_ss[_,time_index] for _ in parent_line_index_list) == \
-                                           sum(model.Pij_ss[_,time_index] for _ in child_line_index_list)\
+            for time_index in model.Time_index:  # for all time
+
+                model.power_balance_ss.add(sum(model.gen_Pg_ss[_, time_index] - model.gen_curtail_ss[_, time_index] for _ in generators_list_exclude_wind_solar) \
+                                           + sum(model.gen_Pg_ss[_, time_index] - model.wind_curtail_ss[_, time_index] for _ in generators_list_wind) \
+                                           + sum(model.gen_Pg_ss[_, time_index] - model.solar_curtail_ss[_, time_index] for _ in generators_list_solar) \
+                                           + sum(model.Pij_ss[_, time_index] for _ in parent_line_index_list) == \
+                                           sum(model.Pij_ss[_, time_index] for _ in child_line_index_list) \
                                            + model.base_case_load_dict[bus_index] * model.expected_load_power_multiplier[bus_index, time_index] \
-                                           + model.bus_conductance[bus_index] - model.load_curtail_ss[bus_index,time_index])
+                                           + model.bus_conductance[bus_index] - model.load_curtail_ss[bus_index, time_index])
         return model
 
-   ## assign wind power as expected value, you can consider this as a parameter but its fine.
-    def wind_power_generator_assign_ss(model,gen_index,time_index):
-        return model.gen_Pg_ss[gen_index, time_index] == model.expected_wind_power_multiplier[gen_index,time_index]*model.gen_Pmax[gen_index]
+    ## assign wind power as expected value, you can consider this as a parameter but its fine.
+    def wind_power_generator_assign_ss(model, gen_index, time_index):
+        return model.gen_Pg_ss[gen_index, time_index] == model.expected_wind_power_multiplier[gen_index, time_index] * model.gen_Pmax[gen_index]
 
+    def solar_power_generator_assign_ss(model, gen_index, time_index):  # added on 5/20/2025 for solar
+        return model.gen_Pg_ss[gen_index, time_index] == model.expected_solar_power_multiplier[gen_index, time_index] * model.gen_Pmax[gen_index]
+
+    # wind curtailment should be less than or equal to available wind power.
+    def wind_power_curtail_limit_ss(model, gen_index, time_index):  # added on 5/25/2025
+        return model.gen_Pg_ss[gen_index, time_index] >= model.wind_curtail_ss[gen_index, time_index]
+
+    # solar curtialment should be less than or equal to available solar power.
+    def solar_power_curtail_limit_ss(model, gen_index, time_index):  # added on 5/25/2025
+        return model.gen_Pg_ss[gen_index, time_index] >= model.solar_curtail_ss[gen_index, time_index]
 
         ##### generator limit consraints   ####
 
-    def gen_lower_limit_rule_ss(model, gen_index,time_index):  # lower limit
-        return model.gen_Pg_ss[gen_index,time_index]+model.gen_reserve_ss[gen_index,time_index] >= model.gen_Pmin[gen_index]
+    def gen_lower_limit_rule_ss(model, gen_index, time_index):  # lower limit
+        return model.gen_Pg_ss[gen_index, time_index] + model.gen_reserve_ss[gen_index,time_index] >= model.gen_Pmin[gen_index]
 
     def gen_upper_limit_rule_ss(model, gen_index, time_index):  # upper limit
-        return model.gen_Pg_ss[gen_index,time_index]+model.gen_reserve_ss[gen_index,time_index] <= model.gen_Pmax[gen_index]
+        return model.gen_Pg_ss[gen_index, time_index] + model.gen_reserve_ss[gen_index,time_index] <= model.gen_Pmax[gen_index]
 
         #######  line flow calculation constraint ###
 
@@ -1213,7 +1389,7 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
         actual_to_bus_index = model.to_bus[line_index]
         from_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_from_bus_index]
         to_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_to_bus_index]
-        xij = model.branch_tap_ratio[line_index] * model.branch_x[line_index] # reactance of line
+        xij = model.branch_tap_ratio[line_index] * model.branch_x[line_index]  # reactance of line
         return model.Pij_ss[line_index, time_index] == (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) / xij * model.baseMVA
 
         #### Line rating constraint ######
@@ -1237,46 +1413,74 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
         actual_to_bus_index = model.to_bus[line_index]
         from_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_from_bus_index]
         to_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_to_bus_index]
-        return (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) >= model.branch_min_angle[line_index]*model.deg2rad
+        return (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) >= model.branch_min_angle[line_index] * model.deg2rad
 
     def line_angle_difference_upper_limit_rule_ss(model, line_index, time_index):
         actual_from_bus_index = model.from_bus[line_index]
         actual_to_bus_index = model.to_bus[line_index]
         from_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_from_bus_index]
         to_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_to_bus_index]
-        return (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) <= model.branch_max_angle[line_index]*model.deg2rad
+        return (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) <= model.branch_max_angle[line_index] * model.deg2rad
 
     ## Ramp rate limit ##
     def ramp_rate_lower_limit_rule_ss(model, gen_index, time_index):
         if time_index == 0:
             return Constraint.Skip
-        return model.gen_Pg_ss[gen_index, time_index] - model.gen_Pg_ss[gen_index, time_index-1] >= \
-                -model.gen_ramp[gen_index]*model.gen_Pmax[gen_index]*model.interval_minutes/100 # ramp_value = % of rating and then convert to pu.
+        return model.gen_Pg_ss[gen_index, time_index] - model.gen_Pg_ss[gen_index, time_index - 1] >= \
+            -model.gen_ramp[gen_index] * model.gen_Pmax[gen_index] * model.interval_minutes / 100  # ramp_value = % of rating and then convert to pu.
 
     def ramp_rate_upper_limit_rule_ss(model, gen_index, time_index):
         if time_index == 0:
             return Constraint.Skip
-        return model.gen_Pg_ss[gen_index, time_index] - model.gen_Pg_ss[gen_index, time_index-1] <= \
-                model.gen_ramp[gen_index]*model.gen_Pmax[gen_index]*model.interval_minutes/100
+        return model.gen_Pg_ss[gen_index, time_index] - model.gen_Pg_ss[gen_index, time_index - 1] <= \
+            model.gen_ramp[gen_index] * model.gen_Pmax[gen_index] * model.interval_minutes / 100
 
         # slack bus angle constraint
 
     def slack_bus_angle_assign_rule_ss(model, time_index):
         return model.theta_ss[model.slack_bus, time_index] == model.slack_bus_angle
 
+
     def minimum_reserve_assign_rule_ss(model, time_index):
-        return sum(model.gen_reserve_ss[_,time_index] for _ in model.Gen_index_exc_wind_solar) >= model.reserve_required[time_index] # ewind generators can not provide reserve
+        return sum(model.gen_reserve_ss[_,time_index] for _ in model.Gen_index_exc_wind_solar) >= model.reserve_required[time_index] # wind and solar generators can not provide reserve
 
     ###### Objective function #####
 
     # for quadratic cost polynomial 2
-    # load curtail cost is also incorporated in objective function, wind curtail as well
     def objective_function_rule_ss(model):
-        return sum(model.gen_cost[_][0] * model.gen_Pg_ss[_, time_index] ** 2 + model.gen_cost[_][1] * model.gen_Pg_ss[_,time_index] \
-                   + model.gen_cost[_][2]  + model.reserve_cost_multiplier*model.gen_cost[_][1] * model.gen_reserve_ss[_,time_index] \
-                   for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) + sum(model.load_curtail_ss[_,time_index]*model.load_curtail_cost_rate\
-                                                                                               for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_,time_index]*model.wind_curtail_cost_rate\
-                                                                                                                                                                  for _ in model.wind_Gen_index for time_index in model.Time_index)
+        if not 1 in model.gen_cost_df["model"].tolist():  # if no piecewise linear cost model is present
+            model.first_stage_objective = Expression(expr = sum(model.gen_cost[_][0] * model.gen_Pg_ss[_, time_index] ** 2 + model.gen_cost[_][1] * model.gen_Pg_ss[_, time_index] \
+                                              + model.gen_cost[_][2] + model.gen_curtail_ss[_, time_index] * model.gen_curtail_cost_rate + model.gen_reserve_ss[_, time_index] * model.gen_up_reserve_cost_rate[_] for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+                                          + sum(model.load_curtail_ss[_, time_index] * model.load_curtail_cost_rate \
+                                                for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_, time_index] * model.wind_curtail_cost_rate for _ in \
+                                                                                                                   model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_, time_index] * model.solar_curtail_cost_rate for _ in \
+                                                                                                                                                                                  model.solar_Gen_index for time_index in model.Time_index))
+            return model
+
+        else:  # modeled for 6 pairs of piecewise related to 7000 bus system, added on 9/2/2025
+            # define variable first
+            model.gen_cost_piecewise = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals)
+
+            # writing objective function
+            model.first_stage_objective = Expression(expr = sum(model.gen_cost_piecewise[_, time_index] + model.gen_curtail_ss[_, time_index] * model.gen_curtail_cost_rate \
+                                          + model.gen_reserve_ss[_, time_index] * model.gen_up_reserve_cost_rate[_] for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+                                          + sum(model.load_curtail_ss[_, time_index] * model.load_curtail_cost_rate \
+                                                for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_, time_index] * model.wind_curtail_cost_rate \
+                                                                                                                   for _ in model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_, time_index] * model.solar_curtail_cost_rate \
+                                                                                                                                                                                           for _ in model.solar_Gen_index for time_index in model.Time_index))
+
+            # now adding constraints
+            model.piecewise_linear_cost_constraint_ss = ConstraintList()
+            for gen_index in model.Gen_index_exc_wind_solar:
+                for time_index in model.Time_index:
+                    # five functions modeled with epigraph
+                    model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_1[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_1[gen_index])
+                    model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_2[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_2[gen_index])
+                    model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_3[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_3[gen_index])
+                    model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_4[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_4[gen_index])
+                    model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_5[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_5[gen_index])
+
+            return model
 
     # # for linear cost polynomial 1
     # def objective_function_rule_ss(model):
@@ -1285,41 +1489,435 @@ def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, bas
     ## constraints calling
     # power balance
     model = power_balance_constraint(model=model)
+
     # generator lower limit, note that exc wind is passed, as 0 value from wind power is also possible
-    model.gen_lower_limit_const_ss = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, rule=gen_lower_limit_rule_ss)
+    model.gen_lower_limit_const_ss_const = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, rule=gen_lower_limit_rule_ss)
+
     # generator upper limit, all gen index are passed
-    model.gen_upper_limit_const_ss = Constraint(model.Gen_index, model.Time_index, rule=gen_upper_limit_rule_ss)
+    model.gen_upper_limit_const_ss_const = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, rule=gen_upper_limit_rule_ss)
+
     # line flow calculation constraint
-    model.line_flow_calculation_const_ss = Constraint(model.Branch_index, model.Time_index, rule=line_flow_calculation_const_rule_ss)
+    model.line_flow_calculation_const_ss_const = Constraint(model.Branch_index, model.Time_index, rule=line_flow_calculation_const_rule_ss)
+
     # line rating lower constraint
-    model.line_rating_lower_const_ss = Constraint(model.Branch_index, model.Time_index, rule=line_rating_lower_limit_rule_ss)
+    model.line_rating_lower_const_ss_const = Constraint(model.Branch_index, model.Time_index, rule=line_rating_lower_limit_rule_ss)
+
     # line rating upper constraint
-    model.line_rating_upper_const_ss = Constraint(model.Branch_index, model.Time_index, rule=line_rating_upper_limit_rule_ss)
-    # line angle difference lower limit
-    model.line_angle_difference_lower_limit_ss = Constraint(model.Branch_index, model.Time_index,
-                                                            rule=line_angle_difference_lower_limit_rule_ss)
-    # line angle difference upper limit
-    model.line_angle_difference_upper_limit_ss = Constraint(model.Branch_index, model.Time_index,
-                                                            rule=line_angle_difference_upper_limit_rule_ss)
+    model.line_rating_upper_const_ss_const = Constraint(model.Branch_index, model.Time_index, rule=line_rating_upper_limit_rule_ss)
+
+    # # line angle difference lower limit, here relaxed as data says to relax being 0 value in both lower and upper.
+    # model.line_angle_difference_lower_limit_ss = Constraint(model.Branch_index, model.Time_index,
+    #                                                         rule=line_angle_difference_lower_limit_rule_ss)
+    # # line angle difference upper limit
+    # model.line_angle_difference_upper_limit_ss = Constraint(model.Branch_index, model.Time_index,
+    #                                                         rule=line_angle_difference_upper_limit_rule_ss)
     # assigning expected wind power generation
-    model.wind_power_expected_assign_ss = Constraint(model.wind_Gen_index, model.Time_index,\
-                                                     rule=wind_power_generator_assign_ss)
+    model.wind_power_expected_assign_ss_const = Constraint(model.wind_Gen_index, model.Time_index, rule=wind_power_generator_assign_ss)
+
+    # assigning expected solar power generation
+    model.solar_power_expected_assign_ss_const = Constraint(model.solar_Gen_index, model.Time_index, \
+                                                            rule=solar_power_generator_assign_ss)
+
+    # limiting wind power curtail
+    model.wind_power_curtail_limiting_ss_const = Constraint(model.wind_Gen_index, model.Time_index, rule=wind_power_curtail_limit_ss)
+
+    # limiting solar power curtail
+    model.solar_power_curtail_limiting_ss_const = Constraint(model.solar_Gen_index, model.Time_index, rule=solar_power_curtail_limit_ss)
 
     # ramp rate lower limit connecting two consecutive time
-    model.ramp_rate_lower_limit_ss = Constraint(model.Gen_index_exc_wind_solar, model.Time_index,\
-                                                rule = ramp_rate_lower_limit_rule_ss)
+    model.ramp_rate_lower_limit_ss_const = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, \
+                                                      rule=ramp_rate_lower_limit_rule_ss)
     # ramp rate lower limit connecting two consecutive time
-    model.ramp_rate_upper_limit_ss = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, \
-                                                rule=ramp_rate_upper_limit_rule_ss)
+    model.ramp_rate_upper_limit_ss_const = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, \
+                                                      rule=ramp_rate_upper_limit_rule_ss)
 
     # slack bus angle
     # slack bus angle constraint
-    model.slack_bus_angle_const_ss = Constraint(model.Time_index, rule=slack_bus_angle_assign_rule_ss)
+    model.slack_bus_angle_const_ss_const = Constraint(model.Time_index, rule=slack_bus_angle_assign_rule_ss)
 
     # minimum reserve constraint
-    model.minimum_reserve_assign_ss = Constraint(model.Time_index, rule=minimum_reserve_assign_rule_ss)
+    model.minimum_reserve_assign_ss_const = Constraint(model.Time_index, rule=minimum_reserve_assign_rule_ss)
 
     # objective function calling
-    model.first_stage_objective = Expression(rule=objective_function_rule_ss)
+    model = objective_function_rule_ss(model=model)
 
     return model
+
+
+#
+# def first_stage_model_static_dynamic(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
+#                       wind_gen_index_list,wind_gen_expected_power_multiplier_dict, time_steps,\
+#                       load_expected_power_multiplier_dict, interval_minutes, ramp_percentage_dict,reserve_cost_multiplier,\
+#                              load_curtail_cost_rate,wind_curtail_cost_rate):
+#     ''' creates and return the first stage model''', this was previous model which is updated by above model.
+#
+#     # modeling
+#
+#     model = ConcreteModel()
+#
+#     # loading data
+#     model.bus_df = bus_df
+#     model.gen_df = gen_df
+#     model.gen_cost_df = gen_cost_df
+#     model.branch_df = branch_df
+#     # model.ramp_percentage =  ramp_percentage
+#     model.interval_minutes = interval_minutes  # in minutes
+#     model.load_curtail_cost_rate = load_curtail_cost_rate
+#     model.wind_curtail_cost_rate = wind_curtail_cost_rate
+#
+#
+#     # Sets
+#     model.Time_index = Set(initialize = range(time_steps)) # time steps considered 0,1,2...
+#     model.Bus_index = Set(initialize=model.bus_df["py_index"]) # 0,1,2,..
+#     model.Branch_index = Set(initialize=model.branch_df["py_index"]) # 0,1,2,...
+#     model.Gen_index = Set(initialize=model.gen_df["py_index"]) # 0,1,2,...
+#     model.wind_Gen_index = Set(initialize = wind_gen_index_list) # index of wind generator # wind py index for eg, 3,6,8,.
+#     model.Gen_index_exc_wind_solar = model.Gen_index - model.wind_Gen_index # excluding wind generator
+#
+#
+#     # parameters
+#     model.nBranches = Param(initialize=len(model.branch_df))
+#     model.nBuses = Param(initialize=len(model.bus_df))
+#     model.nGens = Param(initialize=len(model.gen_df))
+#     model.deg2rad = Param(initialize=math.pi / 180)
+#     model.baseMVA = Param(initialize=baseMVA)
+#     model.slack_bus = Param(initialize=bus_df[bus_df["bus_type"] == 3]["py_index"].iat[0])  # pyomo index of slack bus
+#     model.slack_bus_angle = Param(initialize=0)
+#     # model.ramp_percentage = Param(model.Gen_index, initialize = ramp_percentage_dict) # ramp percentage for each generator
+#     # using expected wind power dict for required/considered time only, just fopr geenralixation so that no need to define separate dictionary from main file to each different stime scenario
+#     wind_gen_expected_power_multiplier_dict_required = {(gen_index, time_index):wind_gen_expected_power_multiplier_dict[gen_index, time_index] for gen_index in model.wind_Gen_index\
+#                                          for time_index in model.Time_index}
+#     model.expected_wind_power_multiplier = Param(model.wind_Gen_index, model.Time_index, initialize = wind_gen_expected_power_multiplier_dict_required) # wind, time: value
+#     expected_power_multiplier_dict_required = {(bus_index, time_index): load_expected_power_multiplier_dict[bus_index, time_index] for bus_index in model.Bus_index \
+#                                                         for time_index in model.Time_index}
+#     model.expected_load_power_multiplier = Param(model.Bus_index, model.Time_index, initialize = expected_power_multiplier_dict_required) # load, time: value
+#     model.reserve_cost_multiplier = Param(initialize = reserve_cost_multiplier)
+#     # dictionary for deterministic time based value for load
+#     base_case_load_dict = dict(zip(model.bus_df["py_index"], model.bus_df["Pd"]))  # base load dictionary
+#     model.base_case_load_dict = Param(model.Bus_index, initialize = base_case_load_dict)
+#
+#     # finding total load, will be required to find reserve value
+#     total_load_time_index = {}
+#     for time_index in model.Time_index:
+#         total_load_time_index[time_index] = sum(model.base_case_load_dict[bus_index]*model.expected_load_power_multiplier[bus_index,time_index] for bus_index in model.Bus_index)
+#     model.total_load = Param(model.Time_index, initialize=total_load_time_index)  # total load for each time index
+#     model.reserve_required = Param(model.Time_index, initialize = {time_index: 0.1*model.total_load[time_index] for time_index in model.Time_index}) # reserve required is 10% of total load
+#
+#     # # load_bus_time_index_dict = {}
+#     # load_bus_time_index_dict = {}
+#     # for time_index in model.Time_index:
+#     #     for bus_index in model.Bus_index:
+#     #         load_bus_time_index_dict[bus_index, time_index] = model.base_case_load_dict[bus_index] * model.expected_load_power_multiplier[bus_index, time_index] # load, time: value
+#     # # P-load should also be time indexed
+#     # model.P_load = Param(model.Bus_index, model.Time_index, initialize=load_bus_time_index_dict)  # this dictionary contain only required time.is dictionary will
+#
+#     ## dictionary required for fast reference
+#     model.pyomo_bus_index_to_actual_index = dict(zip(model.bus_df["py_index"], model.bus_df["bus_number"]))
+#     model.actual_bus_index_to_pyomo_bus_index = dict(zip(model.bus_df["bus_number"], model.bus_df["py_index"]))
+#
+#
+#     model.bus_type = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["bus_type"])))
+#     model.bus_conductance = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["Gs"])))
+#     model.bus_susceptance = Param(model.Bus_index, initialize=dict(zip(model.bus_df["py_index"], model.bus_df["Bs"])))
+#
+#     # fast reference to pyomo line index from from bus line index
+#     model.from_to_bus_To_pyomo_index = {(row["from_bus"], row["to_bus"]): row["py_index"] for index, row in
+#                                         model.branch_df.iterrows()}
+#
+#     # assigning parameters to each line
+#     model.from_bus = Param(model.Branch_index,
+#                            initialize=dict(zip(model.branch_df["py_index"], model.branch_df["from_bus"])))
+#     model.to_bus = Param(model.Branch_index,
+#                          initialize=dict(zip(model.branch_df["py_index"], model.branch_df["to_bus"])))
+#     model.branch_r = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["r"])))
+#     model.branch_x = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["x"])))
+#     model.branch_b = Param(model.Branch_index, initialize=dict(zip(model.branch_df["py_index"], model.branch_df["b"])))
+#     model.branch_rating = Param(model.Branch_index,
+#                                 initialize=dict(zip(model.branch_df["py_index"], model.branch_df["line_rate"])))
+#     model.branch_tap_ratio = Param(model.Branch_index,
+#                                    initialize=dict(zip(model.branch_df["py_index"], model.branch_df["off_tap"])))
+#     model.branch_phase_shift = Param(model.Branch_index,
+#                                      initialize=dict(zip(model.branch_df["py_index"], model.branch_df["phase_shift"])))
+#     model.branch_status = Param(model.Branch_index,
+#                                 initialize=dict(zip(model.branch_df["py_index"], model.branch_df["status"])))
+#     model.branch_min_angle = Param(model.Branch_index,
+#                                    initialize=dict(zip(model.branch_df["py_index"], model.branch_df["min_angle_diff"]))) # angle in degree here
+#     model.branch_max_angle = Param(model.Branch_index,
+#                                    initialize=dict(zip(model.branch_df["py_index"], model.branch_df["max_angle_diff"]))) # angle in degree here
+#
+#     # generators parameters loading
+#     # model.gen_bus = Param(model.Gen_index, initialize = dict(zip(model.gen_df["py_index"], model.gen_df["bus_number"]))) # this is actual bus number
+#     # model.sch_gen_Pg = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pg"])))
+#     # model.sch_gen_Qg = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Qg"])))
+#     # model.gen_status = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["status"])))
+#     model.gen_Pmax = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmax"])))
+#     model.gen_Pmin = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_df["Pmin"])))
+#
+#     if not 1 in model.gen_cost_df["model"].tolist(): # if no piecewise linear cost model is present and quadratic present.
+#         model.gen_cost = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"],
+#                                                                     zip(model.gen_cost_df["c1"], model.gen_cost_df["c2"],
+#                                                                         model.gen_cost_df[
+#                                                                             "c3"]))), within = Any)  # polynomials function is used, quadratic
+#
+#     else: # for piecewise linear model, slopes and interecept info required to model cost, below 5 functions are for 7000 bus system where 6 pairs are provided
+#         model.gen_cost_alpha_1 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_1"])), within = Any)
+#         model.gen_cost_beta_1 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_1"])), within=Any)
+#         model.gen_cost_alpha_2 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_2"])), within=Any)
+#         model.gen_cost_beta_2 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_2"])), within=Any)
+#         model.gen_cost_alpha_3 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_3"])), within=Any)
+#         model.gen_cost_beta_3 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_3"])), within=Any)
+#         model.gen_cost_alpha_4 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_4"])), within=Any)
+#         model.gen_cost_beta_4 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_4"])), within=Any)
+#         model.gen_cost_alpha_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_5"])), within=Any)
+#         model.gen_cost_beta_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_5"])), within=Any)
+#
+#         # for regultion cost related, use last pair rate
+#         model.gen_regulation_cost_piecewise_related = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["b6"]/model.gen_cost_df["a6"])), within=Any)
+#
+#     model.gen_ramp = Param(model.Gen_index, initialize=ramp_percentage_dict) # it should be dictionary as well
+#     # model.gen_cost_polynomial = Param(model.Gen_index, initialize=dict(
+#     #     zip(model.gen_df["py_index"], model.gen_cost_df["Num_polynomials"])))
+#
+#     ## finding the pyomo index of generators present in given pyomo bus index and storing them in model
+#     bus_index_generator_index_list = {py_bus_index: None for py_bus_index in
+#                                       model.Bus_index}  # real bus number : py generators list
+#     model.bus_index_generator_index_list = bus_index_generator_index_list
+#     for (gen_py_index, bus_index) in list(zip(model.gen_df["py_index"], model.gen_df["bus_number"])):
+#         py_bus_index = model.actual_bus_index_to_pyomo_bus_index[bus_index]  # pyomo bus index of bus number
+#         if bus_index_generator_index_list[py_bus_index] is None:
+#             bus_index_generator_index_list[py_bus_index] = []
+#         bus_index_generator_index_list[py_bus_index].append(gen_py_index)
+#
+#     # py bus index : py generator index list
+#     model.bus_generators_index_list = Param(model.Bus_index,
+#                                             initialize=bus_index_generator_index_list)  # all are py index stored in model
+#
+#
+#
+#     # processed heuristics values based on system size
+#     model.line_rating_max = Param(initialize = sum(model.gen_Pmax[_] for _ in model.gen_Pmax)) # max line rating used when nothing is given
+#     model.power_bigM = Param(initialize = sum(model.gen_Pmax[_] for _ in model.gen_Pmax)) # power big M variable
+#
+#
+#     ######################## Declaring Pyomo variables #################
+#
+#     model.gen_Pg_ss = Var(model.Gen_index, model.Time_index, within=NonNegativeReals)  # generation from generator
+#     model.theta_ss = Var(model.Bus_index, model.Time_index, bounds=(-2 * math.pi, 2 * math.pi), within=Reals)
+#     model.Pij_ss = Var(model.Branch_index, model.Time_index, bounds=(-model.line_rating_max, model.line_rating_max), within=Reals)
+#     model.gen_reserve_ss = Var(model.Gen_index, model.Time_index, within=NonNegativeReals)  # reserve from generator
+#     model.load_curtail_ss = Var(model.Bus_index, model.Time_index, within=NonNegativeReals)  # load curtailment from bus
+#     model.wind_curtail_ss = Var(model.wind_Gen_index, model.Time_index, within=NonNegativeReals)  # wind curtailment from bus
+#
+#
+#
+#     ################################## Constraints ####################
+#
+#     G = nx.DiGraph(list(zip(model.branch_df["from_bus"], model.branch_df["to_bus"])))
+#     model.G = G
+#
+#     ## power balance constraint ##
+#     def power_balance_constraint(model):
+#         model.power_balance_ss = ConstraintList()
+#
+#         for bus_index in model.Bus_index:  # bus_index is pyomo bus index
+#
+#             # find generators index connected to this bus
+#             generators_list = model.bus_generators_index_list[bus_index]  # generator list pyomo index
+#
+#             # finding wind generator index list connected to this bus
+#             if generators_list is not None:
+#                 generators_list_wind = generators_list - model.Gen_index_exc_wind_solar
+#                 generators_list_exclude_wind_solar = generators_list - generators_list_wind
+#             else:
+#                 generators_list_wind = None
+#                 generators_list_exclude_wind_solar = None
+#
+#             actual_bus_number = model.pyomo_bus_index_to_actual_index[bus_index]
+#             actual_parent_bus_list = list(G.predecessors(actual_bus_number))
+#             actual_child_bus_list = list(G.successors(actual_bus_number))
+#             # parent_bus_list = [actual_bus_index_to_pyomo_bus_index [_] for _ in actual_parent_bus_list] #getting corresponding pyomo bus index
+#             # child_bus_list = [actual_bus_index_to_pyomo_bus_index [_] for _ in actual_child_bus_list]
+#             parent_line_index_list = [model.from_to_bus_To_pyomo_index[_, actual_bus_number] for _ in
+#                                       actual_parent_bus_list]  # from line pyomo line index
+#             child_line_index_list = [model.from_to_bus_To_pyomo_index[actual_bus_number, _] for _ in
+#                                      actual_child_bus_list]  # to line pyomo line index
+#
+#             if generators_list_exclude_wind_solar is None:
+#                 generators_list_exclude_wind_solar = []  # assign to empty ;ist if None to deal with error
+#             if generators_list_wind is None:
+#                 generators_list_wind = []  # assign to empty ;ist if None to deal with error
+#
+#             for time_index in model.Time_index: # for all time,  added load curtail, wind curtail both
+#
+#                 model.power_balance_ss.add(sum(model.gen_Pg_ss[_,time_index] for _ in generators_list_exclude_wind_solar)\
+#                                            + sum(model.gen_Pg_ss[_,time_index] - model.wind_curtail_ss[_,time_index] for _ in generators_list_wind)\
+#                                            + sum(model.Pij_ss[_,time_index] for _ in parent_line_index_list) == \
+#                                            sum(model.Pij_ss[_,time_index] for _ in child_line_index_list)\
+#                                            + model.base_case_load_dict[bus_index] * model.expected_load_power_multiplier[bus_index, time_index] \
+#                                            + model.bus_conductance[bus_index] - model.load_curtail_ss[bus_index,time_index])
+#         return model
+#
+#    ## assign wind power as expected value, you can consider this as a parameter but its fine.
+#     def wind_power_generator_assign_ss(model,gen_index,time_index):
+#         return model.gen_Pg_ss[gen_index, time_index] == model.expected_wind_power_multiplier[gen_index,time_index]*model.gen_Pmax[gen_index]
+#
+#
+#         ##### generator limit consraints   ####
+#
+#     def gen_lower_limit_rule_ss(model, gen_index,time_index):  # lower limit
+#         return model.gen_Pg_ss[gen_index,time_index]+model.gen_reserve_ss[gen_index,time_index] >= model.gen_Pmin[gen_index]
+#
+#     def gen_upper_limit_rule_ss(model, gen_index, time_index):  # upper limit
+#         return model.gen_Pg_ss[gen_index,time_index]+model.gen_reserve_ss[gen_index,time_index] <= model.gen_Pmax[gen_index]
+#
+#         #######  line flow calculation constraint ###
+#
+#     def line_flow_calculation_const_rule_ss(model, line_index, time_index):
+#         actual_from_bus_index = model.from_bus[line_index]
+#         actual_to_bus_index = model.to_bus[line_index]
+#         from_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_from_bus_index]
+#         to_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_to_bus_index]
+#         xij = model.branch_tap_ratio[line_index] * model.branch_x[line_index] # reactance of line
+#         return model.Pij_ss[line_index, time_index] == (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) / xij * model.baseMVA
+#
+#         #### Line rating constraint ######
+#
+#     def line_rating_lower_limit_rule_ss(model, line_index, time_index):
+#         if model.branch_rating[line_index] == 0:
+#             return model.Pij_ss[line_index, time_index] >= -model.line_rating_max
+#         else:
+#             return model.Pij_ss[line_index, time_index] >= -model.branch_rating[line_index]
+#
+#     def line_rating_upper_limit_rule_ss(model, line_index, time_index):
+#         if model.branch_rating[line_index] == 0:
+#             return model.Pij_ss[line_index, time_index] <= model.line_rating_max
+#         else:
+#             return model.Pij_ss[line_index, time_index] <= model.branch_rating[line_index]
+#
+#             ############ Line angle difference limit #############
+#
+#     def line_angle_difference_lower_limit_rule_ss(model, line_index, time_index):
+#         actual_from_bus_index = model.from_bus[line_index]
+#         actual_to_bus_index = model.to_bus[line_index]
+#         from_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_from_bus_index]
+#         to_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_to_bus_index]
+#         return (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) >= model.branch_min_angle[line_index]*model.deg2rad
+#
+#     def line_angle_difference_upper_limit_rule_ss(model, line_index, time_index):
+#         actual_from_bus_index = model.from_bus[line_index]
+#         actual_to_bus_index = model.to_bus[line_index]
+#         from_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_from_bus_index]
+#         to_bus_index = model.actual_bus_index_to_pyomo_bus_index[actual_to_bus_index]
+#         return (model.theta_ss[from_bus_index, time_index] - model.theta_ss[to_bus_index, time_index]) <= model.branch_max_angle[line_index]*model.deg2rad
+#
+#     ## Ramp rate limit ##
+#     def ramp_rate_lower_limit_rule_ss(model, gen_index, time_index):
+#         if time_index == 0:
+#             return Constraint.Skip
+#         return model.gen_Pg_ss[gen_index, time_index] - model.gen_Pg_ss[gen_index, time_index-1] >= \
+#                 -model.gen_ramp[gen_index]*model.gen_Pmax[gen_index]*model.interval_minutes/100 # ramp_value = % of rating and then convert to pu.
+#
+#     def ramp_rate_upper_limit_rule_ss(model, gen_index, time_index):
+#         if time_index == 0:
+#             return Constraint.Skip
+#         return model.gen_Pg_ss[gen_index, time_index] - model.gen_Pg_ss[gen_index, time_index-1] <= \
+#                 model.gen_ramp[gen_index]*model.gen_Pmax[gen_index]*model.interval_minutes/100
+#
+#         # slack bus angle constraint
+#
+#     def slack_bus_angle_assign_rule_ss(model, time_index):
+#         return model.theta_ss[model.slack_bus, time_index] == model.slack_bus_angle
+#
+#     def minimum_reserve_assign_rule_ss(model, time_index):
+#         return sum(model.gen_reserve_ss[_,time_index] for _ in model.Gen_index_exc_wind_solar) >= model.reserve_required[time_index] # ewind generators can not provide reserve
+#
+#     ###### Objective function #####
+#
+#     # for quadratic cost polynomial 2
+#     # load curtail cost is also incorporated in objective function, wind curtail as well
+#     def objective_function_rule_ss(model):
+#         # return sum(model.gen_cost[_][0] * model.gen_Pg_ss[_, time_index] ** 2 + model.gen_cost[_][1] * model.gen_Pg_ss[_,time_index] \
+#         #            + model.gen_cost[_][2]  + model.reserve_cost_multiplier*model.gen_cost[_][1] * model.gen_reserve_ss[_,time_index] \
+#         #            for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) + sum(model.load_curtail_ss[_,time_index]*model.load_curtail_cost_rate\
+#         #                                                                                        for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_,time_index]*model.wind_curtail_cost_rate\
+#         #                                                                                                                                                           for _ in model.wind_Gen_index for time_index in model.Time_index)
+#
+#         if not 1 in model.gen_cost_df["model"].tolist():  # if no piecewise linear cost model is present
+#             model.first_stage_objective = sum(model.gen_cost[_][0] * model.gen_Pg_ss[_, time_index] ** 2 + model.gen_cost[_][1] * model.gen_Pg_ss[_, time_index] \
+#                                               + model.gen_cost[_][2] + model.gen_curtail_ss[_, time_index] * model.gen_curtail_cost_rate for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+#                                           + sum(model.load_curtail_ss[_, time_index] * model.load_curtail_cost_rate \
+#                                                 for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_, time_index] * model.wind_curtail_cost_rate for _ in \
+#                                                                                                                    model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_, time_index] * model.solar_curtail_cost_rate for _ in \
+#                                                                                                                                                                                   model.solar_Gen_index for time_index in model.Time_index)
+#             return model
+#
+#         else:  # modeled for 6 pairs of piecewise related to 7000 bus system, added on 9/2/2025
+#             # define variable first
+#             model.gen_cost_piecewise = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals)
+#
+#             # writing objective function
+#             model.first_stage_objective = sum(model.gen_cost_piecewise[_, time_index] + model.gen_curtail_ss[_, time_index] * model.gen_curtail_cost_rate \
+#                                               for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+#                                           + sum(model.load_curtail_ss[_, time_index] * model.load_curtail_cost_rate \
+#                                                 for _ in model.Bus_index for time_index in model.Time_index) + sum(model.wind_curtail_ss[_, time_index] * model.wind_curtail_cost_rate \
+#                                                                                                                    for _ in model.wind_Gen_index for time_index in model.Time_index) + sum(model.solar_curtail_ss[_, time_index] * model.solar_curtail_cost_rate \
+#                                                                                                                                                                                            for _ in model.solar_Gen_index for time_index in model.Time_index)
+#
+#             # now adding constraints
+#             model.piecewise_linear_cost_constraint_ss = ConstraintList()
+#             for gen_index in model.Gen_index_exc_wind_solar:
+#                 for time_index in model.Time_index:
+#                     # five functions modeled with epigraph
+#                     model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_1[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_1[gen_index])
+#                     model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_2[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_2[gen_index])
+#                     model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_3[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_3[gen_index])
+#                     model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_4[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_4[gen_index])
+#                     model.piecewise_linear_cost_constraint_ss.add(model.gen_cost_piecewise[gen_index, time_index] >= model.gen_cost_alpha_5[gen_index] * model.gen_Pg_ss[gen_index, time_index] + model.gen_cost_beta_5[gen_index])
+#
+#             return model
+#
+#     # # for linear cost polynomial 1
+#     # def objective_function_rule_ss(model):
+#     #     return sum(model.gen_cost[_][0]*model.gen_Pg_ss[_] + model.gen_cost[_][1] for _ in model.Gen_index)
+#
+#     ## constraints calling
+#     # power balance
+#     model = power_balance_constraint(model=model)
+#     # generator lower limit, note that exc wind is passed, as 0 value from wind power is also possible
+#     model.gen_lower_limit_const_ss = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, rule=gen_lower_limit_rule_ss)
+#     # generator upper limit, all gen index are passed
+#     model.gen_upper_limit_const_ss = Constraint(model.Gen_index, model.Time_index, rule=gen_upper_limit_rule_ss)
+#     # line flow calculation constraint
+#     model.line_flow_calculation_const_ss = Constraint(model.Branch_index, model.Time_index, rule=line_flow_calculation_const_rule_ss)
+#     # line rating lower constraint
+#     model.line_rating_lower_const_ss = Constraint(model.Branch_index, model.Time_index, rule=line_rating_lower_limit_rule_ss)
+#     # line rating upper constraint
+#     model.line_rating_upper_const_ss = Constraint(model.Branch_index, model.Time_index, rule=line_rating_upper_limit_rule_ss)
+#     # line angle difference lower limit
+#     model.line_angle_difference_lower_limit_ss = Constraint(model.Branch_index, model.Time_index,
+#                                                             rule=line_angle_difference_lower_limit_rule_ss)
+#     # line angle difference upper limit
+#     model.line_angle_difference_upper_limit_ss = Constraint(model.Branch_index, model.Time_index,
+#                                                             rule=line_angle_difference_upper_limit_rule_ss)
+#     # assigning expected wind power generation
+#     model.wind_power_expected_assign_ss = Constraint(model.wind_Gen_index, model.Time_index,\
+#                                                      rule=wind_power_generator_assign_ss)
+#
+#     # ramp rate lower limit connecting two consecutive time
+#     model.ramp_rate_lower_limit_ss = Constraint(model.Gen_index_exc_wind_solar, model.Time_index,\
+#                                                 rule = ramp_rate_lower_limit_rule_ss)
+#     # ramp rate lower limit connecting two consecutive time
+#     model.ramp_rate_upper_limit_ss = Constraint(model.Gen_index_exc_wind_solar, model.Time_index, \
+#                                                 rule=ramp_rate_upper_limit_rule_ss)
+#
+#     # slack bus angle
+#     # slack bus angle constraint
+#     model.slack_bus_angle_const_ss = Constraint(model.Time_index, rule=slack_bus_angle_assign_rule_ss)
+#
+#     # minimum reserve constraint
+#     model.minimum_reserve_assign_ss = Constraint(model.Time_index, rule=minimum_reserve_assign_rule_ss)
+#
+#     # objective function calling
+#     model = objective_function_rule_ss(model = model)
+#
+#     return model

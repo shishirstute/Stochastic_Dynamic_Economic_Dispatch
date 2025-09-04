@@ -7,7 +7,7 @@ import pickle
 # inputs
 test_case_name = "Texas_7000_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
-save_scenario_file = False # make true if first time you are generating scenarios
+save_scenario_file = False # make true if first time you are generating scenarios with given level of renewables penetration
 
 
 scenario_number = 50 # scenarios number, useful to locate file as well
@@ -22,12 +22,12 @@ bus_scenarios_file_path = current_working_dir + f"\\..\\Data\\{test_case_name}\\
 os.makedirs(bus_scenarios_file_path, exist_ok = True)
 
 # results directory
-results_dir = current_working_dir + f"\\..\\results\\{test_case_name}\\scenario_{scenario_number}\\"
+results_dir = current_working_dir + f"\\..\\results\\{test_case_name}\\scenario_{scenario_number}\\" # fort saving cost, dispatch result
 os.makedirs(results_dir, exist_ok = True) # creating results directory if not exists
 
 
 #parameters
-stochastic = True
+stochastic = True # if true, stochastic model will be solved, otherwise deterministic dynamic economic dispatch
 static = False
 consider_only_committed_generator_flag = False # if true, only committed generators will be considered for dispatch
 flat_regulation_cost_flag = False # if true, regulation cost will be flat, otherwise it will be based on generator cost.
@@ -36,6 +36,7 @@ load_growth = 1 # load growth multiplier, 1.2 means 20% increase in load, 1 is d
 dispatch_horizon = 1 # dispatch horizon you want to dispatch. , useful for naming file as well.
 
 interval_minutes = 15
+reserve_required_percent_for_deterministic = 10 # percent of reserve required for deterministic model, 10 % of load.
 generator_up_reserve_cost_multiplier  = 10 # cost rate for up reserve per MW, can be dictionary as well with pyomo generator index: value,1.5 is default
 generator_down_reserve_cost_multiplier  = 10 # cost rate for down reserve per MW, can be dictionary as well with pyomo generator index: value, 1.5 is default
 reserve_cost_multiplier = 10 # 1.5 times the normal energy cost is considered here based on tentative reference to one paper., 1.5 is default.
@@ -187,4 +188,4 @@ solar_gen_expected_power_multiplier_dict = solar_scenarios_dict['scenario_0']
 #                         starting_time_index = starting_time_index,\
 #                          scenario_number = scenario_number, save_plots = False, relative_time_index_to_plot = 0)
 
-# 1+1
+1+1

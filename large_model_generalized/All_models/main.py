@@ -15,7 +15,7 @@ with open("temp.txt", "r") as f:# just to get automation
     num = int(f.read())  # convert string back to float
 hours_ahead =  num / 4 # how much hour you want to look ahead, 1/4 means 15 minutes, 8 is default.
 
-single_scenario_deterministic_flag = False # flag whether to solve for single scenario initially or not, just to check.
+single_scenario_deterministic_flag = True # flag whether to solve for single scenario initially or not, just to check.
 simulate_flag = False # if True, fix first stage decision.
 fix_previous_time_dispatch_flag = False # if True, fix previous time dispatch for first stage decisions, useful for static sequential dispatch., if false, all time steps decisions are fixed.
 method = "ef" # "ph", "deterministic", "ef", required to load file for first stage decisions.
@@ -31,13 +31,13 @@ if stochastic == True:
                               solar_curtail_cost_rate = solar_curtail_cost_rate, gen_curtail_cost_rate = gen_curtail_cost_rate, solar_gen_index_list = solar_gen_index_list, consider_only_committed_generator_flag = consider_only_committed_generator_flag)
     #
 
-
-
-    # solving first stage only
+    #
+    #
+    # # solving first stage only
     # model.objective_overall = Objective(expr=model.first_stage_objective, sense=minimize)
     # solver = SolverFactory('gurobi')
     # solver.solve(model, tee=True)
-
+    #
 
 
     # ##################### second stage ################
@@ -45,12 +45,13 @@ if stochastic == True:
     load_power_available_multiplier_dict = load_scenarios_dict['scenario_0']
     solar_power_available_multiplier_dict = solar_scenarios_dict['scenario_0']
     #
-    # #
+    ##
     model = second_stage_model(model = model, wind_power_available_multiplier_dict = wind_power_available_multiplier_dict, solar_power_available_multiplier_dict = solar_power_available_multiplier_dict, generator_up_reserve_cost_multiplier  = generator_up_reserve_cost_multiplier ,\
                                generator_down_reserve_cost_multiplier  = generator_down_reserve_cost_multiplier, load_power_available_multiplier_dict = load_power_available_multiplier_dict,\
                                flat_regulation_cost_flag = flat_regulation_cost_flag, flat_regulation_cost = flat_regulation_cost)
     #
-    model.objective_overall = Objective(expr  = model.first_stage_objective + model.second_stage_objective, sense = minimize)
+    model.objective_overall = Objective(expr = model.first_stage_objective + model.second_stage_objective, sense = minimize)
+    # model.objective_overall = Objective(expr= 0, sense=minimize)
 
     # if static == True: # fix variable to do sequential dispatch (gen_index, time)
     #     gen_Pg_ss_dict = {(0, 0): 24, (1, 0): 119.6, (2, 0): 345, (3, 0): 0.0, (0, 1): 36, (1, 1): 170.0, (2, 1): 372.3, (3, 1): 57.3, (0, 2): 24, (1, 2): 121.4, (2, 2): 294.3, (3, 2): 0.0, (4, 2): 205.45143480774374, (0, 3): 12, (1, 3): 135.5, (2, 3): 310.5, (3, 3): 0.0, (4, 3): 166.1241205749129, (0, 4): 0, (1, 4): 146.5, (2, 4): 314.7, (3, 4): 0.0, (4, 4): 174.42348895440907, (0, 5): 12, (1, 5): 133.6, (2, 5): 346.6, (3, 5): 91.3, (4, 5): 188.64724695627464, (0, 6): 0, (1, 6): 82.6, (2, 6): 268.6, (3, 6): 0.0, (4, 6): 122.05106074033792, (0,7):12, (1,7):133.6, (2,7):346.6, (3,7):14.7} #{(0, 0): 29.806152187888557, (1, 0): 166.91621321158937, (2, 0): 291.9392334138563, (3, 0): 0.0, (4, 0): 174.9780608166154, (0, 1): 40.0, (1, 1): 170.0, (2, 1): 369.9392334138563, (3, 1): 55.71584639598718, (4, 1): 198.4581837953511, (0, 2): 28.0, (1, 2): 119.84469300574824, (2, 2): 291.9392334138563, (3, 2): 0.0, (4, 2): 205.45143480774374, (0, 3): 28.0, (1, 3): 149.5074323803899, (2, 3): 280.65209028745164, (3, 3): 0.0, (4, 3): 166.1241205749129, (0, 4): 28.0, (1, 4): 154.20227723466502, (2, 4): 278.91921636044145, (3, 4): 0.0, (4, 4): 174.42348895440907, (0, 5): 40.0, (1, 5): 170.0, (2, 5): 356.91921636044145, (3, 5): 16.827885211559718, (4, 5): 188.64724695627464}
@@ -58,11 +59,13 @@ if stochastic == True:
     #         model.gen_Pg_ss[bus_index, time_index].fix(gen_Pg_ss_dict[bus_index, time_index])
 else:
     ### for dynamic model####, for static with sequential, look static_main.py
-    model = first_stage_model_static_dynamic(bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df, branch_df=branch_df, \
-                              baseMVA=baseMVA, wind_gen_index_list=wind_gen_index_list, wind_gen_expected_power_multiplier_dict=wind_gen_expected_power_multiplier_dict, \
-                              time_steps=time_steps, load_expected_power_multiplier_dict=load_expected_power_multiplier_dict, interval_minutes=interval_minutes, \
-                              ramp_percentage_dict=ramp_percentage_dict,reserve_cost_multiplier = reserve_cost_multiplier,\
-                              load_curtail_cost_rate = load_curtail_cost_rate,wind_curtail_cost_rate=wind_curtail_cost_rate)
+    model = first_stage_model_static_dynamic(bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df, branch_df=branch_df, reserve_required_percent_for_deterministic = reserve_required_percent_for_deterministic,\
+                              baseMVA=baseMVA, wind_gen_index_list=wind_gen_index_list, wind_gen_expected_power_multiplier_dict=wind_gen_expected_power_multiplier_dict,\
+                              time_steps=time_steps, load_expected_power_multiplier_dict=load_expected_power_multiplier_dict, interval_minutes=interval_minutes,\
+                              ramp_percentage_dict=ramp_percentage_dict,reserve_cost_multiplier = reserve_cost_multiplier, solar_curtail_cost_rate = solar_curtail_cost_rate,\
+                              load_curtail_cost_rate = load_curtail_cost_rate,wind_curtail_cost_rate=wind_curtail_cost_rate, generator_up_reserve_cost_multiplier = generator_up_reserve_cost_multiplier,\
+                              solar_gen_expected_power_multiplier_dict = solar_gen_expected_power_multiplier_dict, flat_regulation_cost_flag = flat_regulation_cost_flag,\
+                              gen_curtail_cost_rate = gen_curtail_cost_rate, solar_gen_index_list = solar_gen_index_list, consider_only_committed_generator_flag = consider_only_committed_generator_flag)
 
     model.objective_overall = Objective(expr=model.first_stage_objective)
 
