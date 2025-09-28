@@ -5,7 +5,7 @@ from plot_results_functions_list import *
 import pickle
 
 # inputs
-test_case_name = "Texas_7000_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus"
+test_case_name = "IEEE_39_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus", "IEEE_39_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
 save_scenario_file = False # make true if first time you are generating scenarios with given level of renewables penetration
 
@@ -120,14 +120,28 @@ if gen_type_df is not None: # for 2000 bus system # ST is steam turbine, GT is g
     wind_gen_index_list = [gen for gen in wind_gen_index_list if gen not in solar_gen_index_list] # removing solar generators from wind generators list
 
     # sum(gen_df[gen_df["py_index"].isin(wind_gen_index_list)]['Pmax'].tolist()) getting total gen
-else: # for 5 bus system
+elif test_case_name == "IEEE_5_bus": # for 5 bus system
     wind_gen_index_list = [4]
-    hydro_gen_index_list = []
+    hydro_gen_index_list = [1]
     solar_gen_index_list = [3]
-    all_gen_index_list = [0,1,2] # all generators index
+    all_gen_index_list = [0,1,2,3,4] # all generators index
 
+elif test_case_name == "IEEE_39_bus": # for 39 bus system
+    wind_gen_index_list = [4, 6] # 4,6is 14%
+    hydro_gen_index_list = [1] # solar 1  is 8.85%
+    solar_gen_index_list = [3]
+    all_gen_index_list = [0, 1, 2, 3, 4,5,6,7,8,9]  # all generators index
 
+    square_cost_coeff_list = [0.00048, 0.00031, 0.00211, 0.002, 0.00398, 0.00712, 0.00079, 0.00413, 0.00222, 0.00173]
+    linear_cost_coeff_list = [16.19, 17.26, 16.5, 16.6, 19.7, 22.26, 27.74, 25.92, 27.27, 27.79]
+    const_cost_coeff_list = [1000, 970, 680, 700, 450, 370, 480, 660, 665, 670]
+    gen_cost_df["c1"] = square_cost_coeff_list
+    gen_cost_df["c1"] = gen_cost_df["c1"] * 0  # to get rid of quadratic function., multiply by 0.
+    gen_cost_df["c2"] = linear_cost_coeff_list
+    gen_cost_df["c3"] = const_cost_coeff_list
 
+# getting total generation capacity of system, just to know
+generation_capacity = sum(gen_df[gen_df["py_index"].isin(all_gen_index_list)]["Pmax"].tolist())
 
 # wind_gen_index_list = [4] # pyomo index actually for wind power plant, mae it more general later.
 ramp_percentage_dict = {}

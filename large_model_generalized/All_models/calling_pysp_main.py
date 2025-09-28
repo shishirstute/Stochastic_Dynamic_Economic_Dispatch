@@ -11,10 +11,10 @@ from parameters_data import *
 
 
 method_solve = "EF" #"PH", "EF"
-save_solutions = False # if True, will save first stage solutions in a file
+save_solutions = True # if True, will save first stage solutions in a file, even if this is true, see lines below whether commented or not for saving.
 
 
-for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary file
+for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary file
 
     with open("temp.txt", "w") as f:
         f.write(str(time_interval))  # convert number to string before writing
@@ -114,12 +114,25 @@ for time_interval in range (2,3,1): #range (3,9,3): # saving number in temporary
         gen_Pg_ss_dict = {} # generation
         for time_index in stsolver.ef_instance.scenario_1.Time_index:
             for bus_index in stsolver.ef_instance.scenario_1.Gen_index:
-                gen_Pg_ss_dict[bus_index, time_index] = stsolver.ef_instance.scenario_1.gen_Pg_ss[bus_index, time_index].value
+                gen_Pg_ss_dict[bus_index, time_index] = round(stsolver.ef_instance.scenario_1.gen_Pg_ss[bus_index, time_index].value, 2)
 
+        print(gen_Pg_ss_dict)
         # uncomment this line when trying to do SSED
-        with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}_dispatch_horizon_{dispatch_horizon}_wind_40.pkl", "wb") as f:
-            pickle.dump(gen_Pg_ss_dict, f)
+        # with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}_dispatch_horizon_{dispatch_horizon}_wind_40.pkl", "wb") as f:
+        #     pickle.dump(gen_Pg_ss_dict, f)
 
+        obj_vals = [value(getattr(stsolver.ef_instance, f"scenario_{i}").second_stage_objective) for i in range(1, 51)] # getting objective value for each scenario
+
+        # getting value of certain expression in first stage
+        # expression_value = value(sum(
+        #     stsolver.ef_instance.scenario_1.gen_curtail_ss[g, t] * stsolver.ef_instance.scenario_1.gen_curtail_cost_rate for g in stsolver.ef_instance.scenario_1.Gen_index_exc_wind_solar for t in
+        #     stsolver.ef_instance.scenario_1.Time_index) + sum(
+        #     stsolver.ef_instance.scenario_1.load_curtail_ss[i, t] * stsolver.ef_instance.scenario_1.load_curtail_cost_rate for i in stsolver.ef_instance.scenario_1.Bus_index for t in
+        #     stsolver.ef_instance.scenario_1.Time_index) + sum(
+        #     stsolver.ef_instance.scenario_1.wind_curtail_ss[g, t] * stsolver.ef_instance.scenario_1.wind_curtail_cost_rate for g in stsolver.ef_instance.scenario_1.wind_Gen_index for t in
+        #     stsolver.ef_instance.scenario_1.Time_index) + sum(
+        #     stsolver.ef_instance.scenario_1.solar_curtail_ss[g, t] * stsolver.ef_instance.scenario_1.solar_curtail_cost_rate for g in stsolver.ef_instance.scenario_1.solar_Gen_index for t in
+        #     stsolver.ef_instance.scenario_1.Time_index))
         # for saving ef solutons
         # with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}.pkl", "wb") as f:
         #     pickle.dump(gen_Pg_ss_dict, f)

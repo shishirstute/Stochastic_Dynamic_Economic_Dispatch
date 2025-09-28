@@ -15,12 +15,12 @@ with open("temp.txt", "r") as f:# just to get automation
     num = int(f.read())  # convert string back to float
 hours_ahead =  num / 4 # how much hour you want to look ahead, 1/4 means 15 minutes, 8 is default.
 
-single_scenario_deterministic_flag = True # flag whether to solve for single scenario initially or not, just to check.
+single_scenario_deterministic_flag = False # flag whether to solve for single scenario initially or not, just to check.
 simulate_flag = False # if True, fix first stage decision.
 fix_previous_time_dispatch_flag = False # if True, fix previous time dispatch for first stage decisions, useful for static sequential dispatch., if false, all time steps decisions are fixed.
 method = "ef" # "ph", "deterministic", "ef", required to load file for first stage decisions.
 
-time_steps = int(hours_ahead * 60 / interval_minutes)
+time_steps = int(hours_ahead * 60 / interval_minutes) # number of time steps
 if stochastic == True:
     ### first stage calling to create model ####
     model = first_stage_model(bus_df = bus_df, gen_df = gen_df, gen_cost_df = gen_cost_df, branch_df = branch_df,\
@@ -143,11 +143,16 @@ if fix_previous_time_dispatch_flag:
 #fixing generation to obtained values for previous time, requires when has to assume that generation level is this much at this time
 #simulating by fixing first stage decisions for generators
 # comment out this if doing actual stochastic optimization
-# determininistic_results = {(0, 0): 0.0, (0, 1): 0.0, (1, 0): 143.49012638212565, (1, 1): 143.5399304634484, (2, 0): 156.15804857320123, (2, 1): 132.99001531466712, (3, 0): 0.0, (3, 1): 0.0, (4, 0): 365.45056122341634, (4, 1): 388.07074958740037}
-# for gen_index in model.Gen_index_exc_wind:
+# determininistic_results = {(0, 0): 40.0, (0, 1): 40.0, (1, 0): 110.49012638212565, (1, 1): 57.5399304634484, (2, 0): 463.15804857320123, (2, 1): 517.99001531466712, (3, 0): 0.0, (3, 1): 0.0, (4, 0): 365.45056122341634, (4, 1): 388.07074958740037}
+# for gen_index in model.Gen_index_exc_wind_solar:
 #     for time_index in model.Time_index:
 #         model.gen_Pg_ss[gen_index, time_index].fix(determininistic_results[gen_index, time_index])
-
+# model.gen_Pg_ss[0,0].fix(36)
+# model.gen_Pg_ss[0,1].fix(40)
+# model.gen_Pg_ss[1,0].fix(120)
+# model.gen_Pg_ss[1,1].fix(54)
+# model.gen_Pg_ss[2,0] = 40
+# model.gen_Pg_ss[2,1] = 40
 
 if stochastic == False or single_scenario_deterministic_flag == True:
     solver = SolverFactory('gurobi')

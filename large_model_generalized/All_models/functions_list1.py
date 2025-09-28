@@ -6,6 +6,7 @@ import math
 import networkx as nx
 import numpy as np
 
+
 def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, load_growth = 1):
     mat_data = loadmat(test_case_file_path_mat)
 
@@ -106,7 +107,7 @@ def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, lo
 
     # required data fetching in pandas data frame
     gen_df = pd.DataFrame()
-    gen_df["bus_number"] = gen_data[:,0]
+    gen_df["bus_number"] = gen_data[:,0].astype(int)
     gen_df["Pg"] = gen_data[:,1]
     gen_df["Qg"] = gen_data[:,2]
     gen_df["Qmax"] = gen_data[:,3]
