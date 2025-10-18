@@ -784,7 +784,7 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
     #         return model
 
     # ------------- BEFORE objective section -------------
-    is_piecewise = (1 in model.gen_cost_df["model"].tolist())
+    is_piecewise = (1 in model.gen_cost_df["model"].tolist()) # if piecewise present, 1 is present in model which makes this flag True
 
     if is_piecewise:
         # declare the epigraph var once (outside the expr rule)

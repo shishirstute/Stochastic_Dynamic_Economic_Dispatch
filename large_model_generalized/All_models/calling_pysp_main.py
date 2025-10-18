@@ -10,7 +10,7 @@ from parameters_data import *
 
 
 
-method_solve = "EF" #"PH", "EF"
+method_solve = "PH" #"PH", "EF"
 save_solutions = True # if True, will save first stage solutions in a file, even if this is true, see lines below whether commented or not for saving.
 
 
@@ -27,7 +27,8 @@ for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary
 
     # EF method
     sopts = dict()
-    # sopts["Presolve"] = 0
+    sopts["Presolve"] = 2
+    sopts["Crossover"] = 0
     # sopts["Heuristics"] = 0
     # sopts["mipgap"] = 0.0005
     # sopts["FeasibilityTol"] = 1e-8
@@ -114,9 +115,9 @@ for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary
         gen_Pg_ss_dict = {} # generation
         for time_index in stsolver.ef_instance.scenario_1.Time_index:
             for bus_index in stsolver.ef_instance.scenario_1.Gen_index:
-                gen_Pg_ss_dict[bus_index, time_index] = round(stsolver.ef_instance.scenario_1.gen_Pg_ss[bus_index, time_index].value, 2)
+                gen_Pg_ss_dict[bus_index, time_index] = stsolver.ef_instance.scenario_1.gen_Pg_ss[bus_index, time_index].value
 
-        print(gen_Pg_ss_dict)
+        print(gen_Pg_ss_dict) # uncomment when you want to print generator dispatch for each period.
         # uncomment this line when trying to do SSED
         # with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}_dispatch_horizon_{dispatch_horizon}_wind_40.pkl", "wb") as f:
         #     pickle.dump(gen_Pg_ss_dict, f)
@@ -134,8 +135,8 @@ for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary
         #     stsolver.ef_instance.scenario_1.solar_curtail_ss[g, t] * stsolver.ef_instance.scenario_1.solar_curtail_cost_rate for g in stsolver.ef_instance.scenario_1.solar_Gen_index for t in
         #     stsolver.ef_instance.scenario_1.Time_index))
         # for saving ef solutons
-        # with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}.pkl", "wb") as f:
-        #     pickle.dump(gen_Pg_ss_dict, f)
+        with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}.pkl", "wb") as f:
+            pickle.dump(gen_Pg_ss_dict, f)
 
         # print(gen_Pg_ss_dict)
 

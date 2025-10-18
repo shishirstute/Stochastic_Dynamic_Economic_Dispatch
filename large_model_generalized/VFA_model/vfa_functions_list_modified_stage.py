@@ -563,9 +563,9 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
     model1.gen_Pg_ss = Var(model1.Gen_index, model1.Time_index, within=NonNegativeReals)  # generation from generator
     model1.theta_ss = Var(model1.Bus_index, model1.Time_index, bounds=(-2 * math.pi, 2 * math.pi), within=Reals)
     model1.Pij_ss = Var(model1.Branch_index, model1.Time_index, bounds=(-model1.line_rating_max, model1.line_rating_max), within=Reals)
-    # model1.load_curtail_ss = Var(model1.Bus_index, model1.Time_index, within=NonNegativeReals)  # load curtailment from bus
-    # model1.wind_curtail_ss = Var(model1.wind_Gen_index, model1.Time_index, within=NonNegativeReals)  # wind curtailment from bus
-    # model1.solar_curtail_ss = Var(model1.solar_Gen_index, model1.Time_index, within=NonNegativeReals) # solar curtailment from bus
+    model1.load_curtail_ss = Var(model1.Bus_index, model1.Time_index, within=NonNegativeReals)  # load curtailment from bus
+    model1.wind_curtail_ss = Var(model1.wind_Gen_index, model1.Time_index, within=NonNegativeReals)  # wind curtailment from bus
+    model1.solar_curtail_ss = Var(model1.solar_Gen_index, model1.Time_index, within=NonNegativeReals) # solar curtailment from bus
     model1.gen_curtail_ss = Var(model1.Gen_index_exc_wind_solar, model1.Time_index, within=NonNegativeReals)  # generator curtailment from bus
 
     ################################## Constraints ####################
@@ -621,9 +621,9 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
                 #                            + model1.bus_conductance[bus_index] - model1.load_curtail_ss[bus_index ,time_index])
 
                 # just for checking, making decisions which meets expected values.
-                model1.power_balance_ss.add(sum(model1.gen_Pg_ss[_, time_index] * gen_decision_resolution[_] for _ in generators_list_exclude_wind_solar) \
-                                            + sum(model1.gen_Pg_ss[_, time_index] * gen_decision_resolution[_] for _ in generators_list_wind) \
-                                            + sum(model1.gen_Pg_ss[_, time_index] * gen_decision_resolution[_] for _ in generators_list_solar) \
+                model1.power_balance_ss.add(sum(model1.gen_Pg_ss[_, time_index] * gen_decision_resolution[_] -  model1.gen_curtail_ss[_,time_index] for _ in generators_list_exclude_wind_solar) \
+                                            + sum(model1.gen_Pg_ss[_, time_index] * gen_decision_resolution[_]  - model1.wind_curtail_ss[_,time_index]for _ in generators_list_wind) \
+                                            + sum(model1.gen_Pg_ss[_, time_index] * gen_decision_resolution[_] -  model1.solar_curtail_ss[_,time_index] for _ in generators_list_solar) \
                                             + sum(model1.Pij_ss[_, time_index] for _ in parent_line_index_list) == \
                                             sum(model1.Pij_ss[_, time_index] for _ in child_line_index_list) \
                                             + model1.base_case_load_dict[bus_index] * model1.expected_load_power_multiplier[bus_index, time_index] \
@@ -747,10 +747,10 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
                                                             rule=solar_power_generator_assign_ss)
 
     # limiting wind power curtail
-    # model1.wind_power_curtail_limiting_ss_const = Constraint(model1.wind_Gen_index, model1.Time_index, rule=wind_power_curtail_limit_ss)
+    model1.wind_power_curtail_limiting_ss_const = Constraint(model1.wind_Gen_index, model1.Time_index, rule=wind_power_curtail_limit_ss)
 
     # limiting solar power curtail
-    # model1.solar_power_curtail_limiting_ss_const = Constraint(model1.solar_Gen_index, model1.Time_index, rule=solar_power_curtail_limit_ss)
+    model1.solar_power_curtail_limiting_ss_const = Constraint(model1.solar_Gen_index, model1.Time_index, rule=solar_power_curtail_limit_ss)
 
 
     # ramp rate lower limit connecting two consecutive time
@@ -808,7 +808,7 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
     # ------------- BEFORE objective section -------------
     is_piecewise = (1 in model1.gen_cost_df["model"].tolist())
 
-    if is_piecewise:
+    if is_piecewise and use_first_stage_cost_to_second_stage_flag: # if piecewise and generation dispatch cost is considered in first stage
         # declare the epigraph var once (outside the expr rule)
         model1.gen_cost_piecewise = Var(model1.Gen_index_exc_wind_solar, model1.Time_index, within=NonNegativeReals)
 
@@ -834,7 +834,7 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
 
     # for value function, variables
 
-    if not epigraph_flag:
+    if not epigraph_flag: # maybe ignore this, since we always use epigraph compare to lambda method here.
         # for lambda method
         model1.y_for_obj_ss = Var(model1.Gen_decision_time_index, domain=Binary)
         model1.obj_function_constr_lambda = Constraint(model1.Gen_exc_wind_solar_time_index, rule = lambda model1, gen, t: sum([model1.y_for_obj_ss[gen, t,l] for l in gen_decision_space_dict[gen]]) == 1)
@@ -873,7 +873,7 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
         model1.first_stage_objective = Expression(rule=first_stage_cost_expr)
 
 
-    else: # otherwise use epigraph formulation
+    else: # otherwise use epigraph formulation, I am using this actually in economic dispatch
 
         # for epigraph variable
         model1.obj_epi_graph_variable_ss = Var(model1.Gen_exc_wind_solar_time_index, domain=Reals)
@@ -887,7 +887,7 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
 
         def first_stage_cost_expr(m):
             if not is_piecewise: # if not piecewise
-                if not use_first_stage_cost_to_second_stage_flag: # if generation cost not transferred to second stage
+                if not use_first_stage_cost_to_second_stage_flag: # if generation cost not transferred to second stage, did not work well this one, so transfered.
                     return (
                             sum(m.gen_cost[g][0] * (m.gen_Pg_ss[g, t]*gen_decision_resolution[g]) ** 2 + m.gen_cost[g][1] * m.gen_Pg_ss[g, t]*gen_decision_resolution[g] + m.gen_cost[g][2]
                                 + m.gen_curtail_ss[g, t] * m.gen_curtail_cost_rate
@@ -899,18 +899,23 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
                 else: # transfer first stage generation cost to second stage
                     return (sum([model1.obj_epi_graph_variable_ss[g, t] for (g, t) in model1.Gen_exc_wind_solar_time_index]))
 
-            else: # else piecewise cost, it needs to be updated for value function cost, update later.
-                return (
-                        sum(m.gen_cost_piecewise[g, t] + m.gen_curtail_ss[g, t] * m.gen_curtail_cost_rate
-                            for g in m.Gen_index_exc_wind_solar for t in m.Time_index)
-                        + sum(m.load_curtail_ss[i, t] * m.load_curtail_cost_rate for i in m.Bus_index for t in m.Time_index)
-                        + sum(m.wind_curtail_ss[g, t] * m.wind_curtail_cost_rate for g in m.wind_Gen_index for t in m.Time_index)
-                        + sum(m.solar_curtail_ss[g, t] * m.solar_curtail_cost_rate for g in m.solar_Gen_index for t in m.Time_index)
-                        + sum([model1.obj_epi_graph_variable_ss[g,t] for (g,t) in  model1.Gen_exc_wind_solar_time_index]))
+            else: # else piecewise cost
+                if not use_first_stage_cost_to_second_stage_flag:
+                    return (
+                            sum(m.gen_cost_piecewise[g, t] + m.gen_curtail_ss[g, t] * m.gen_curtail_cost_rate
+                                for g in m.Gen_index_exc_wind_solar for t in m.Time_index)
+                            + sum(m.load_curtail_ss[i, t] * m.load_curtail_cost_rate for i in m.Bus_index for t in m.Time_index)
+                            + sum(m.wind_curtail_ss[g, t] * m.wind_curtail_cost_rate for g in m.wind_Gen_index for t in m.Time_index)
+                            + sum(m.solar_curtail_ss[g, t] * m.solar_curtail_cost_rate for g in m.solar_Gen_index for t in m.Time_index)
+                            + sum([model1.obj_epi_graph_variable_ss[g,t] for (g,t) in  model1.Gen_exc_wind_solar_time_index]))
+
+                else: # transfer first stage generation cost to second stage
+                    return (sum([model1.obj_epi_graph_variable_ss[g, t] for (g, t) in model1.Gen_exc_wind_solar_time_index]))
 
 
         #  Expression component
         model1.first_stage_objective = Expression(rule=first_stage_cost_expr)
+        model1.objective = Objective(expr=model1.first_stage_objective, sense=minimize)
 
 
 
@@ -1462,37 +1467,92 @@ def second_stage_model(gen_decision_resolution, stage1_gen_dispatch_solutions, b
 
     ## Objective function ##
 
+    is_piecewise = (1 in model.gen_cost_df["model"].tolist())
+
+    if is_piecewise and use_first_stage_cost_to_second_stage_flag:  # if piecewise and generation dispatch cost is considered in first stage
+        # declare the epigraph var once (outside the expr rule)
+        model.gen_cost_piecewise_ss = Var(model.Gen_index_exc_wind_solar, model.Time_index, within=NonNegativeReals) # second stage variable here actually
+
+        # add epigraph constraints once (outside the expr rule)
+        model.piecewise_linear_cost_constraint = ConstraintList()
+        for g in model.Gen_index_exc_wind_solar:
+            for t in model.Time_index:
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise_ss[g, t] >= model.gen_cost_alpha_1[g] * model.gen_Pg[g, t] * gen_decision_resolution[g] + model.gen_cost_beta_1[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise_ss[g, t] >= model.gen_cost_alpha_2[g] * model.gen_Pg[g, t] * gen_decision_resolution[g] + model.gen_cost_beta_2[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise_ss[g, t] >= model.gen_cost_alpha_3[g] * model.gen_Pg[g, t] * gen_decision_resolution[g] + model.gen_cost_beta_3[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise_ss[g, t] >= model.gen_cost_alpha_4[g] * model.gen_Pg[g, t] * gen_decision_resolution[g] + model.gen_cost_beta_4[g]
+                )
+                model.piecewise_linear_cost_constraint_ss.add(
+                    model.gen_cost_piecewise_ss[g, t] >= model.gen_cost_alpha_5[g] * model.gen_Pg[g, t] * gen_decision_resolution[g] + model.gen_cost_beta_5[g]
+                )
+
     # for quadratic cost polynomial 2,linear regulation cost considered.
     def objective_function_rule(model):
 
         # without including first stage generation cost
-        if not use_first_stage_cost_to_second_stage_flag: # this is not into action as this py model is tailored for transferring first stage
-            return sum(model.gen_Pg_plus[_,time_index]*model.gen_up_reserve_cost_rate[_]\
-                    + model.gen_Pg_minus[_,time_index]*model.gen_down_reserve_cost_rate[_] + model.gen_Pg_curtail[_,time_index]*model.gen_curtail_cost_rate\
-                    for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index)\
-                    + sum(model.P_load_curtail[_, time_index]*model.load_curtail_cost_rate\
-                    for _ in model.Bus_index for time_index in model.Time_index)\
-                    + sum(model.wind_power_curtail[_,time_index]*model.wind_curtail_cost_rate\
-                    for _ in model.wind_Gen_index for time_index in model.Time_index) \
-                    + sum(model.solar_power_curtail[_,time_index]*model.solar_curtail_cost_rate\
-                    for _ in model.solar_Gen_index for time_index in model.Time_index)
+        if not 1 in model.gen_cost_df["model"].tolist():  # if piecewise linear cost model is not present
+            if not use_first_stage_cost_to_second_stage_flag: # this is not into action as this py model is tailored for transferring first stage
+                return sum(model.gen_Pg_plus[_,time_index]*model.gen_up_reserve_cost_rate[_]\
+                        + model.gen_Pg_minus[_,time_index]*model.gen_down_reserve_cost_rate[_] + model.gen_Pg_curtail[_,time_index]*model.gen_curtail_cost_rate\
+                        for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index)\
+                        + sum(model.P_load_curtail[_, time_index]*model.load_curtail_cost_rate\
+                        for _ in model.Bus_index for time_index in model.Time_index)\
+                        + sum(model.wind_power_curtail[_,time_index]*model.wind_curtail_cost_rate\
+                        for _ in model.wind_Gen_index for time_index in model.Time_index) \
+                        + sum(model.solar_power_curtail[_,time_index]*model.solar_curtail_cost_rate\
+                        for _ in model.solar_Gen_index for time_index in model.Time_index)
+            else: # transfered to second stage, this is actually in effect.
+                # with including first stage generation cost and other cost as well.
+                return sum(model.gen_curtail_ss[g, t] * model.gen_curtail_cost_rate for g in model.Gen_index_exc_wind_solar for t in model.Time_index) \
+                        + sum(model.load_curtail_ss[i, t] * model.load_curtail_cost_rate for i in model.Bus_index for t in model.Time_index) \
+                        + sum(model.wind_curtail_ss[g, t] * model.wind_curtail_cost_rate for g in model.wind_Gen_index for t in model.Time_index) \
+                        + sum(model.solar_curtail_ss[g, t] * model.solar_curtail_cost_rate for g in model.solar_Gen_index for t in model.Time_index)\
+                        + sum(model.gen_cost[g][0] * (model.gen_Pg[g, t]*gen_decision_resolution[g]) ** 2 + model.gen_cost[g][1] * model.gen_Pg[g, t]*gen_decision_resolution[g] + model.gen_cost[g][2]\
+                        for g in model.Gen_index_exc_wind_solar for t in model.Time_index) + sum(model.gen_Pg_plus[_, time_index] * model.gen_up_reserve_cost_rate[_] \
+                        + model.gen_Pg_minus[_, time_index] * model.gen_down_reserve_cost_rate[_] + model.gen_Pg_curtail[_, time_index] * model.gen_curtail_cost_rate \
+                        for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+                        + sum(model.P_load_curtail[_, time_index] * model.load_curtail_cost_rate \
+                        for _ in model.Bus_index for time_index in model.Time_index) \
+                        + sum(model.wind_power_curtail[_, time_index] * model.wind_curtail_cost_rate \
+                        for _ in model.wind_Gen_index for time_index in model.Time_index) \
+                        + sum(model.solar_power_curtail[_, time_index] * model.solar_curtail_cost_rate \
+                        for _ in model.solar_Gen_index for time_index in model.Time_index)
 
-        else:
-            # with including first stage generation cost and other cost as well.
-            return sum(model.gen_curtail_ss[g, t] * model.gen_curtail_cost_rate for g in model.Gen_index_exc_wind_solar for t in model.Time_index) \
-                    + sum(model.load_curtail_ss[i, t] * model.load_curtail_cost_rate for i in model.Bus_index for t in model.Time_index) \
-                    + sum(model.wind_curtail_ss[g, t] * model.wind_curtail_cost_rate for g in model.wind_Gen_index for t in model.Time_index) \
-                    + sum(model.solar_curtail_ss[g, t] * model.solar_curtail_cost_rate for g in model.solar_Gen_index for t in model.Time_index)\
-                    + sum(model.gen_cost[g][0] * (model.gen_Pg[g, t]*gen_decision_resolution[g]) ** 2 + model.gen_cost[g][1] * model.gen_Pg[g, t]*gen_decision_resolution[g] + model.gen_cost[g][2]\
-                    for g in model.Gen_index_exc_wind_solar for t in model.Time_index) + sum(model.gen_Pg_plus[_, time_index] * model.gen_up_reserve_cost_rate[_] \
-                    + model.gen_Pg_minus[_, time_index] * model.gen_down_reserve_cost_rate[_] + model.gen_Pg_curtail[_, time_index] * model.gen_curtail_cost_rate \
-                    for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
-                    + sum(model.P_load_curtail[_, time_index] * model.load_curtail_cost_rate \
-                    for _ in model.Bus_index for time_index in model.Time_index) \
-                    + sum(model.wind_power_curtail[_, time_index] * model.wind_curtail_cost_rate \
-                    for _ in model.wind_Gen_index for time_index in model.Time_index) \
-                    + sum(model.solar_power_curtail[_, time_index] * model.solar_curtail_cost_rate \
-                    for _ in model.solar_Gen_index for time_index in model.Time_index)
+        else: # for piecewise linear cost model
+            if not use_first_stage_cost_to_second_stage_flag: # this is not into action as this py model is tailored for transferring first stage
+                return sum(model.gen_Pg_plus[_,time_index]*model.gen_up_reserve_cost_rate[_]\
+                        + model.gen_Pg_minus[_,time_index]*model.gen_down_reserve_cost_rate[_] + model.gen_Pg_curtail[_,time_index]*model.gen_curtail_cost_rate\
+                        for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index)\
+                        + sum(model.P_load_curtail[_, time_index]*model.load_curtail_cost_rate\
+                        for _ in model.Bus_index for time_index in model.Time_index)\
+                        + sum(model.wind_power_curtail[_,time_index]*model.wind_curtail_cost_rate\
+                        for _ in model.wind_Gen_index for time_index in model.Time_index) \
+                        + sum(model.solar_power_curtail[_,time_index]*model.solar_curtail_cost_rate\
+                        for _ in model.solar_Gen_index for time_index in model.Time_index)
+            else: # transfered to second stage, this is actually in effect.
+                # with including first stage generation cost and other cost as well.
+                return sum(model.gen_curtail_ss[g, t] * model.gen_curtail_cost_rate for g in model.Gen_index_exc_wind_solar for t in model.Time_index) \
+                        + sum(model.load_curtail_ss[i, t] * model.load_curtail_cost_rate for i in model.Bus_index for t in model.Time_index) \
+                        + sum(model.wind_curtail_ss[g, t] * model.wind_curtail_cost_rate for g in model.wind_Gen_index for t in model.Time_index) \
+                        + sum(model.solar_curtail_ss[g, t] * model.solar_curtail_cost_rate for g in model.solar_Gen_index for t in model.Time_index)\
+                        + sum(model.gen_cost_piecewise_ss[g, t] for g in model.Gen_index_exc_wind_solar for t in model.Time_index) \
+                        + sum(model.gen_Pg_plus[_, time_index] * model.gen_up_reserve_cost_rate[_] \
+                        + model.gen_Pg_minus[_, time_index] * model.gen_down_reserve_cost_rate[_] + model.gen_Pg_curtail[_, time_index] * model.gen_curtail_cost_rate \
+                        for _ in model.Gen_index_exc_wind_solar for time_index in model.Time_index) \
+                        + sum(model.P_load_curtail[_, time_index] * model.load_curtail_cost_rate \
+                        for _ in model.Bus_index for time_index in model.Time_index) \
+                        + sum(model.wind_power_curtail[_, time_index] * model.wind_curtail_cost_rate \
+                        for _ in model.wind_Gen_index for time_index in model.Time_index) \
+                        + sum(model.solar_power_curtail[_, time_index] * model.solar_curtail_cost_rate \
+                        for _ in model.solar_Gen_index for time_index in model.Time_index)
+
 
 
 
@@ -1557,19 +1617,29 @@ def alpha_update(iteration_count, numerator_coefficient = 20, denominator_coeffi
 
 # slope update
 def slope_update(stage1_gen_dispatch_solutions, dual_slope, value_function_slope, alpha, include_spar_obj_algorithm_flag, second_stage_obj_value, value_function_cost):
-
     ''' improves slope of the value function at decision point'''
+    def floor_with_isclose(x, eps=1e-2):
+        ''' just to deal with floating point as 99.999 should be actually 100 '''
+        n = round(x)
+        if math.isclose(x, n, rel_tol=0.0, abs_tol=eps):
+            return int(n)
+        return math.floor(x)
+
     value_function_slope_pre_projection = deepcopy(value_function_slope)
     for gen, time in stage1_gen_dispatch_solutions.keys():
+        # decision_point = floor_with_isclose(stage1_gen_dispatch_solutions[gen, time])
+        decision_point = int(stage1_gen_dispatch_solutions[gen, time])
+
+
         if not include_spar_obj_algorithm_flag: # if spar-obj algorithm not implemented
-            value_function_slope_pre_projection[gen,time,int(stage1_gen_dispatch_solutions[gen, time])] = (1-alpha)*value_function_slope[gen, time,int(stage1_gen_dispatch_solutions[gen ,time])] + alpha*dual_slope[gen, time]
+            value_function_slope_pre_projection[gen,time,decision_point] = (1-alpha)*value_function_slope[gen, time, decision_point] + alpha*dual_slope[gen, time]
 
         else: # otherwise implement spar-obj algorithm
-            obj_noise = alpha/100000 * (second_stage_obj_value - value_function_cost[gen, time, int(stage1_gen_dispatch_solutions[gen, time])])
-            for point in range(int(stage1_gen_dispatch_solutions[gen, time])): # upto decision point - 1
+            obj_noise = -alpha/100000 * (second_stage_obj_value - value_function_cost[gen, time, decision_point])
+            for point in range(decision_point): # upto decision point - 1
                 value_function_slope_pre_projection[gen, time, point] = value_function_slope_pre_projection[gen, time, point] + obj_noise
             # at decision point do following update
-            value_function_slope_pre_projection[gen, time, int(stage1_gen_dispatch_solutions[gen, time])] = (1 - alpha) * value_function_slope[gen, time, int(stage1_gen_dispatch_solutions[gen, time])] + alpha * dual_slope[gen, time] + obj_noise
+            value_function_slope_pre_projection[gen, time, decision_point] = (1 - alpha) * value_function_slope[gen, time, decision_point] + alpha * dual_slope[gen, time] + obj_noise
 
     return value_function_slope_pre_projection
 
@@ -1637,6 +1707,14 @@ def projection(Z, s, M,B):
 def projection_all(model2,gen_decision_space_dict,value_function_slope_pre_projection,stage1_gen_dispatch_solutions, maximum_slope ):
 
     ''' this function takes pre-projection slope and projects it to make convex function for all bus functions'''
+
+    def floor_with_isclose(x, eps=1e-2):
+        ''' just to deal with floating point as 99.999 should be actually 100 '''
+        n = round(x)
+        if math.isclose(x, n, rel_tol=0.0, abs_tol=eps):
+            return int(n)
+        return math.floor(x)
+
     value_function_slope_post_projection = {}
     B = maximum_slope
     for gen, time in model2.Gen_index_exc_wind_solar * model2.Time_index:
@@ -1644,6 +1722,7 @@ def projection_all(model2,gen_decision_space_dict,value_function_slope_pre_proje
         for l in gen_decision_space_dict[gen]:
             Z[int(l)] = value_function_slope_pre_projection[gen, time,l]
         M = max(Z.keys())
+        # s = floor_with_isclose(stage1_gen_dispatch_solutions[gen, time])
         s = int(stage1_gen_dispatch_solutions[gen, time])
         V_f_temp = projection(Z = Z, s = s, M = M,B = B) # for each gen, time, call projection function to approximate convex function
 
@@ -1684,7 +1763,7 @@ def actual_first_stage_cost_calc(model1, gen_decision_resolution, scenarios_inde
 
     ''' this function will calculate actual cost of first stage simulating all scenarios'''
 
-    if not use_first_stage_cost_to_second_stage_flag:
+    if not use_first_stage_cost_to_second_stage_flag: # if first stage is not trasnfered to second stage
 
         first_stage_cost = value(sum(model1.gen_cost[g][0] * (model1.gen_Pg_ss[g, t]*gen_decision_resolution[g]) ** 2 + model1.gen_cost[g][1] * model1.gen_Pg_ss[g, t]*gen_decision_resolution[g] + model1.gen_cost[g][2] \
             + model1.gen_curtail_ss[g, t] * model1.gen_curtail_cost_rate \
@@ -1713,14 +1792,14 @@ def actual_first_stage_cost_calc(model1, gen_decision_resolution, scenarios_inde
 
 
         if  warm_start_second_stage == True and scenario_count >= 1:
-            for wind_index, time in model2.wind_Gen_index*model2.Time_index:
-                model2.wind_power_available_multiplier[wind_index,time] = wind_power_available_multiplier_dict[wind_index,time]
+            for wind_index, t in model2.wind_Gen_index*model2.Time_index:
+                model2.wind_power_available_multiplier[wind_index,t] = wind_power_available_multiplier_dict[wind_index,t]
 
-            for solar_index, time in model2.solar_Gen_index*model2.Time_index:
-                model2.solar_power_available_multiplier[solar_index,time] = solar_power_available_multiplier_dict[solar_index,time]
+            for solar_index, t in model2.solar_Gen_index*model2.Time_index:
+                model2.solar_power_available_multiplier[solar_index,t] = solar_power_available_multiplier_dict[solar_index,t]
 
-            for bus_index, time in model2.Bus_index*model2.Time_index:
-                model2.load_power_available_multiplier[bus_index, time] = load_power_available_multiplier_dict[bus_index,time]
+            for bus_index, t in model2.Bus_index*model2.Time_index:
+                model2.load_power_available_multiplier[bus_index, t] = load_power_available_multiplier_dict[bus_index,t]
 
 
         else:

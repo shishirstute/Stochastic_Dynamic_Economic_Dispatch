@@ -1,11 +1,11 @@
 import os
 
-from vfa_functions_list import *
+from vfa_functions_list_modified_stage import *
 # from plot_results_functions_list import *
 import pickle
 
 # inputs
-test_case_name = "IEEE_39_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus", "IEEE_39_bus"
+test_case_name = "IEEE_39_bus"   # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus", "IEEE_39_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
 save_scenario_file = False # make true if first time you are generating scenarios with given level of renewables penetration
 

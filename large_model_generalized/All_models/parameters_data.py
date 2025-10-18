@@ -5,7 +5,7 @@ from plot_results_functions_list import *
 import pickle
 
 # inputs
-test_case_name = "IEEE_39_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus", "IEEE_39_bus"
+test_case_name = "Texas_2000_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus", "IEEE_39_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
 save_scenario_file = False # make true if first time you are generating scenarios with given level of renewables penetration
 
@@ -22,7 +22,7 @@ bus_scenarios_file_path = current_working_dir + f"\\..\\Data\\{test_case_name}\\
 os.makedirs(bus_scenarios_file_path, exist_ok = True)
 
 # results directory
-results_dir = current_working_dir + f"\\..\\results\\{test_case_name}\\scenario_{scenario_number}\\" # fort saving cost, dispatch result
+results_dir = current_working_dir + f"\\..\\results\\{test_case_name}\\VFA_related\\scenario_{scenario_number}\\" # fort saving cost, dispatch result
 os.makedirs(results_dir, exist_ok = True) # creating results directory if not exists
 
 
