@@ -49,6 +49,7 @@ starting_time_index =  350 #350 #19453  #19399 #611  # 737 # from scenario file,
 # calling function to get require data in pandas data frame
 bus_df, gen_df, gen_cost_df, branch_df, gen_type_df, baseMVA = get_test_data(test_case_file_path_mat = test_case_file_path_mat, load_growth = load_growth,\
                                                                              line_rating_multiplier = line_rating_multiplier, add_solar_flag = add_solar_flag)
+
 if add_solar_flag: # this is just to deal with generalized code error as it needs at least one solar, will change this inflexibility later.
     # adding on bus number 29
     gen_df.loc[10,"bus_number"] = 29

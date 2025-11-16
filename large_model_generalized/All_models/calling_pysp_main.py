@@ -10,7 +10,7 @@ from parameters_data import *
 
 
 
-method_solve = "PH" #"PH", "EF"
+method_solve = "EF" #"PH", "EF"
 save_solutions = True # if True, will save first stage solutions in a file, even if this is true, see lines below whether commented or not for saving.
 
 
@@ -27,8 +27,8 @@ for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary
 
     # EF method
     sopts = dict()
-    sopts["Presolve"] = 2
-    sopts["Crossover"] = 0
+    # sopts["Presolve"] = 2
+    # sopts["Crossover"] = 0
     # sopts["Heuristics"] = 0
     # sopts["mipgap"] = 0.0005
     # sopts["FeasibilityTol"] = 1e-8
@@ -119,7 +119,7 @@ for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary
 
         print(gen_Pg_ss_dict) # uncomment when you want to print generator dispatch for each period.
         # uncomment this line when trying to do SSED
-        # with open(f"{results_dir}/ef_first_stage_solutions_start_time_{starting_time_index}_dispatch_horizon_{dispatch_horizon}_wind_40.pkl", "wb") as f:
+        # with open(f"ef_first_stage_solutions_start_time_{starting_time_index}_dispatch_horizon_8_wind_normal_7000_bus.pkl", "wb") as f:
         #     pickle.dump(gen_Pg_ss_dict, f)
 
         obj_vals = [value(getattr(stsolver.ef_instance, f"scenario_{i}").second_stage_objective) for i in range(1, 51)] # getting objective value for each scenario

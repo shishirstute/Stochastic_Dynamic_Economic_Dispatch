@@ -118,8 +118,12 @@ def pysp_scenario_tree_model_callback():
 # fixing solutions here for simulation
 if simulate_flag:
     # getting solutions from savedpickle file
-    with open(f"{results_dir}/{method}_first_stage_solutions_start_time_{starting_time_index}.pkl", "rb") as f:
-        first_stage_dispatch_decisions = pickle.load(f)
+    # with open(f"{results_dir}/{method}_first_stage_solutions_start_time_{starting_time_index}.pkl", "rb") as f:
+    #     first_stage_dispatch_decisions = pickle.load(f)
+
+    gen_dispatch_file_path_EF = r"C:\Users\shishir\OneDrive - Washington State University (email.wsu.edu)\made_by_me\Economic_dispatch\Stochastic_Dynamic_Economic_Dispatch\large_model_generalized\VFA_model\ef_first_stage_solutions_start_time_19399_dispatch_horizon_1_wind_default.pkl"
+    with open(gen_dispatch_file_path_EF, "rb") as file:
+        first_stage_dispatch_decisions = pickle.load(file)
 
     for gen_index in list(model.Gen_index_exc_wind_solar)[:-1]: # fixing conventional generator dispatch., last one is left just to balance floating points.
         for time_index in model.Time_index:
@@ -201,8 +205,8 @@ if stochastic == False or single_scenario_deterministic_flag == True:
             load_curtail_ss_dict[time_index] += model.load_curtail_ss[bus_index, time_index]()
 
     # saving first stage dispatch results as pickle file
-    # print("decisions gen P", gen_Pg_ss_dict)
-    # with open(f"{results_dir}/deterministic_first_stage_solutions_start_time_{starting_time_index}.pkl", "wb") as f:
+    # # print("decisions gen P", gen_Pg_ss_dict)
+    # with open(f"deterministic_first_stage_solutions_start_time_{starting_time_index}_T8.pkl", "wb") as f:
     #     pickle.dump(gen_Pg_ss_dict, f)
 
     # getting line flow

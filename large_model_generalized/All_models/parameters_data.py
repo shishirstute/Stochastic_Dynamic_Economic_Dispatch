@@ -7,7 +7,7 @@ import pickle
 # inputs
 test_case_name = "Texas_2000_bus" # "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus", "IEEE_39_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
-save_scenario_file = False # make true if first time you are generating scenarios with given level of renewables penetration
+save_scenario_file = True # make true if first time you are generating scenarios with given level of renewables penetration
 
 
 scenario_number = 50 # scenarios number, useful to locate file as well
@@ -45,7 +45,7 @@ load_curtail_cost_rate = 3000 # cost rate for load curtailment per MW, 3000 defa
 wind_curtail_cost_rate = 300   # cost rate for wind curtailment per MW, 300 default
 solar_curtail_cost_rate = 300 # cost rate for solar curtailment per MW, 300 default
 gen_curtail_cost_rate = 400 # cost rate for generation curtailment per MW, 400 default.
-starting_time_index =  19399 #19453  #19399 #611  # 737 # from scenario file, which time index you want to start from to do dispatch, was 400 earlier
+starting_time_index = 150   #19453  #19399 #611  # 737 # from scenario file, which time index you want to start from to do dispatch, was 400 earlier
 
 # calling function to get require data in pandas data frame
 bus_df, gen_df, gen_cost_df, branch_df, gen_type_df, baseMVA = get_test_data(test_case_file_path_mat = test_case_file_path_mat, load_growth = load_growth, line_rating_multiplier = line_rating_multiplier)
@@ -167,14 +167,14 @@ if save_scenario_file:
     bus_level_scenarios_dict["wind_scenarios_dict"] = wind_scenarios_dict
     bus_level_scenarios_dict["solar_scenarios_dict"] = solar_scenarios_dict
 
-    scenario_file_name = bus_scenarios_file_path + f"scenarios_{scenario_number}.pkl"
+    scenario_file_name = bus_scenarios_file_path + f"scenarios_{scenario_number}_starting_time{starting_time_index}.pkl"
 
     # Save the dictionary as a JSON file
     with open(scenario_file_name, 'wb') as pickle_file:
         pickle.dump(bus_level_scenarios_dict, pickle_file)
 
 else:
-    scenario_file_name = bus_scenarios_file_path + f"scenarios_{scenario_number}.pkl"
+    scenario_file_name = bus_scenarios_file_path + f"scenarios_{scenario_number}_time{starting_time_index}.pkl"
     # Load the JSON file as a dictionary
     with open(scenario_file_name, 'rb') as pickle_file:
         bus_level_scenarios_dict = pickle.load(pickle_file)

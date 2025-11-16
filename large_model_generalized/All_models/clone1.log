@@ -1,0 +1,23 @@
+
+Log for 'C:\Users\shishir\AppData\Local\Temp\tmpok0s53ej.pyomo.lp' Clone_1 (V22.1.1.0) Mon Oct 20 23:50:31 2025
+
+Tried aggregator 1 time.
+DUAL formed by presolve
+Aggregator has done 517463 substitutions...
+LP Presolve eliminated 5894749 rows and 2014099 columns.
+Aggregator did 517463 substitutions.
+Reduced LP has 3845335 rows, 12076478 columns, and 21307743 nonzeros.
+Presolve time = 146.05 sec. (30343.77 ticks)
+Parallel mode: using up to 18 threads for barrier.
+Number of nonzeros in lower triangle of A*A' = 14510354
+Elapsed ordering time = 22.69 sec. (10000.22 ticks)
+Using Nested Dissection ordering
+Total time for automatic ordering = 514.70 sec. (386194.65 ticks)
+Summary statistics for Cholesky factor:
+  Threads                   = 18
+  Rows in Factor            = 3845335
+  Integer space required    = 26189579
+  Total non-zeros in factor = 4751714745
+  Total FP ops to factor    = 122276573775349
+CPLEX Error  1001: Out of memory.
+Barrier time = 537.55 sec. (409838.73 ticks)

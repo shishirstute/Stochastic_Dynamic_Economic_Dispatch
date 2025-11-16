@@ -599,13 +599,22 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
 
             for time_index in model.Time_index: # for all time
 
-                model.power_balance_ss.add(sum(model.gen_Pg_ss[_,time_index] - model.gen_curtail_ss[_,time_index] for _ in generators_list_exclude_wind_solar)\
-                                           + sum(model.gen_Pg_ss[_,time_index] - model.wind_curtail_ss[_,time_index] for _ in generators_list_wind)\
-                                           + sum(model.gen_Pg_ss[_,time_index] - model.solar_curtail_ss[_,time_index] for _ in generators_list_solar)\
-                                           + sum(model.Pij_ss[_,time_index] for _ in parent_line_index_list) == \
-                                           sum(model.Pij_ss[_,time_index] for _ in child_line_index_list)\
+                # model.power_balance_ss.add(sum(model.gen_Pg_ss[_,time_index] - model.gen_curtail_ss[_,time_index] for _ in generators_list_exclude_wind_solar)\
+                #                            + sum(model.gen_Pg_ss[_,time_index] - model.wind_curtail_ss[_,time_index] for _ in generators_list_wind)\
+                #                            + sum(model.gen_Pg_ss[_,time_index] - model.solar_curtail_ss[_,time_index] for _ in generators_list_solar)\
+                #                            + sum(model.Pij_ss[_,time_index] for _ in parent_line_index_list) == \
+                #                            sum(model.Pij_ss[_,time_index] for _ in child_line_index_list)\
+                #                            + model.base_case_load_dict[bus_index] * model.expected_load_power_multiplier[bus_index, time_index] \
+                #                            + model.bus_conductance[bus_index] - model.load_curtail_ss[bus_index,time_index])
+
+                # just for checking purpose, note that no curtailment is done in first stage here. Be careful with this later., curtailments is made to 0 actually.
+                model.power_balance_ss.add(sum(model.gen_Pg_ss[_, time_index] for _ in generators_list_exclude_wind_solar) \
+                                           + sum(model.gen_Pg_ss[_, time_index]  for _ in generators_list_wind) \
+                                           + sum(model.gen_Pg_ss[_, time_index]  for _ in generators_list_solar) \
+                                           + sum(model.Pij_ss[_, time_index] for _ in parent_line_index_list) == \
+                                           sum(model.Pij_ss[_, time_index] for _ in child_line_index_list) \
                                            + model.base_case_load_dict[bus_index] * model.expected_load_power_multiplier[bus_index, time_index] \
-                                           + model.bus_conductance[bus_index] - model.load_curtail_ss[bus_index,time_index])
+                                           + model.bus_conductance[bus_index] - model.load_curtail_ss[bus_index, time_index])
         return model
 
    ## assign wind power as expected value, you can consider this as a parameter but its fine.
