@@ -9,12 +9,11 @@ import time
 from parameters_data import *
 
 
-
 method_solve = "EF" #"PH", "EF"
 save_solutions = True # if True, will save first stage solutions in a file, even if this is true, see lines below whether commented or not for saving.
 
 
-for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary file
+for time_interval in range (4,5,1): #range (3,9,3): # saving number in temporary file
 
     with open("temp.txt", "w") as f:
         f.write(str(time_interval))  # convert number to string before writing
@@ -50,8 +49,11 @@ for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary
         # getting VaR, CVaR and expected values.
         # stsolver.ef_instance.scenario_1.VaR_constraint.pprint()
         print("The VaR value is", round(stsolver.ef_instance.scenario_1.eta_ss.value,1))
+
+        # !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!please see below carefully whether first stage obj is trasnfered to second stage
         # getting expected value of cost
         obj_cost_list = [value(getattr(stsolver.ef_instance, f"scenario_{i}").second_stage_cost) for i in range(1, 51)]  # getting objective value for each scenario for expected cost
+        # obj_cost_list = [value(getattr(stsolver.ef_instance, f"scenario_{i}").second_stage_cost) + value(getattr(stsolver.ef_instance, f"scenario_{i}").first_stage_objective) for i in range(1, 51)]  # if first stage objective function is transfered to second stage
         print("The expected second stage cost is", round(sum(obj_cost_list)/len(obj_cost_list),1))
         # getting CVaR value
         CVaR_values_list = [value(getattr(stsolver.ef_instance, f"scenario_{i}").CVaR) for i in range(1, 51)]  # getting CVaR value associated with each scenario

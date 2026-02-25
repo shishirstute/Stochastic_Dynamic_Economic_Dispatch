@@ -9,27 +9,27 @@ import time
 from pyomo.environ import *
 from multiprocessing import Pool
 
-from parameters_data_another import *
-from plotting_functions_list import *
-from vfa_functions_list_modified_stage_another import *
+from parameters_data import *
+# from plotting_functions_list import *
+from vfa_functions_list_modified_stage import *
 
 def parallel_run_seed(seed_number):
     # parameters to tune
     epigraph_flag = True # True means epigraph formulation is done.
     use_first_stage_cost_to_second_stage_flag = True # shifting cost of generation from first to second stage, make always true for this model
     replica_left_hand_slope_flag = False # flag to implement heuristics when dual variable is positive.
-    include_spar_obj_algorithm_flag = True # flag to include spar-obj algorithm
-    only_last_iteration_actual_value_function_cost_calculate = True # making this false will calculate actual cost at everytime
+    include_spar_obj_algorithm_flag = False # flag to include spar-obj algorithm
+    only_last_iteration_actual_value_function_cost_calculate = False # making this false will calculate actual cost at everytime
     update_first_stage_model_flag = False # making this tre will update model rather than creating it from the beginning
     update_second_stage_model_flag = False # making this tre will update model rather than creating it from the beginning
-    total_number_iterations = 250 # number of iterations
+    LB_calculate_flag = True # flag to calculate lower bound after vfa
+    total_number_iterations = 100 # number of iterations
     # seed_number = 5 # seed for randomness
     # alpha update parameters
     numerator_coefficient = 20 # 20
     denominator_coefficient = 40 # 40
-
     # slope update projection
-    maximum_slope = 10000000 # make it 20 for others case
+    maximum_slope = 10000000  # make it 20 for others case
     # normalizing to upto 100 integers only if it has more than 100 decisions points
     normalize_to_limit_integer_flag = True
     normalizing_value_integer = 25
@@ -82,10 +82,10 @@ def parallel_run_seed(seed_number):
             if normalize_to_limit_integer_flag:
                 Pmax = gen_data['Pmax']
                 if Pmax > normalizing_value_integer:
-                    rate_to_kW = Pmax/normalizing_value_integer
-                    Pmax = normalizing_value_integer
+                    rate_to_kW = Pmax/normalizing_value_integer # scale factor fpr normalizing
+                    Pmax = normalizing_value_integer # now its pmax if we use relative scale model
                     gen_decision_resolution[gen_data["py_index"]] = rate_to_kW
-                    gen_decision_space_dict[gen_data["py_index"]] = list(range(Pmax + 4))
+                    gen_decision_space_dict[gen_data["py_index"]] = list(range(Pmax + 4)) # actually you are adding +3 here, not plus 4because range (x) gives upto x-1.
                 else:
                     rate_to_kW = 1
                     gen_decision_resolution[gen_data["py_index"]] = 1
@@ -99,7 +99,13 @@ def parallel_run_seed(seed_number):
             gen_decision_resolution[gen_data["py_index"]] = 1
 
 
+    # just to save generation resolution useful for plotting
+    with open(f"{results_dir}/generator_decision_resolutions.pkl", "wb") as f:
+        pickle.dump(gen_decision_resolution, f)
+
     seed_number_objective_value = {}
+    scenarios_observed_so_far = []
+    bounds_dict = {"LB":[], "UB":[]} # to store bounds if required
 
     for seed_number in range(start_seed, end_seed):
 
@@ -125,16 +131,24 @@ def parallel_run_seed(seed_number):
 
         for iteration_count in range(total_number_iterations):
 
-            # print("iteration", iteration_count)
+            # warning !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+            # with open("vfa_results/vfa_value_function_cost_averaged.pkl", "rb") as f: # warning activate this onlyduring testing.
+            #     value_function_cost = pickle.load(f)
+            # with open("vfa_results/vfa_value_function_slope_averaged.pkl", "rb") as f: # warning activate this onlyduring testing.
+            #     value_function_slope= pickle.load(f)
+
+            if iteration_count%10==0:
+                print("iteration", iteration_count)
 
             for key in value_function_cost.keys():
                 vfa_function_cost_collections[key].append(value_function_cost[key])
                 vfa_function_slope_collections[key].append(value_function_slope[key])
 
 
-            # plotting value function cost
-            if iteration_count == total_number_iterations:
-                plot_value_function(value_function_cost)
+            # plotting value function cost, now it is called in post procesing of result part.
+            # if iteration_count == total_number_iterations:
+            #     plot_value_function(value_function_cost)
+
 
             if warm_start_first_stage  == True and iteration_count >= 1:
                 for key in value_function_cost.keys():
@@ -164,10 +178,17 @@ def parallel_run_seed(seed_number):
             start_time = time.time()
             # solving first stage
             my_options = dict()
-            my_options['mipgap'] = 0
+            # my_options['mipgap'] = 0
             # # my_options["Presolve"] = 0
             # # my_options["Heuristics"] = 1
             my_options["ScaleFlag"] = 1
+            # my_options["Method"] = 2 # 2 barrier method, 1 simplex method
+            # my_options["Crossover"] = 0
+            # my_options["Presolve"] = 2
+            # my_options["NumericFocus"] = 1
+            # my_options["FeasibilityTol"] = 1e-4
+            # my_options["OptimalityTol"] = 1e-4
+
             solver = SolverFactory('gurobi')  # solver initialization
             if time_limit_first_stage_flag == True:  # set to time limit if flag is True
                 solver.options['TimeLimit'] = time_limit_first_stage
@@ -179,7 +200,10 @@ def parallel_run_seed(seed_number):
             # relative one to be passed to second stage
             stage1_gen_dispatch_solutions = {(gen, t): model1.gen_Pg_ss[gen, t]() for (gen, t) in model1.Gen_exc_wind_solar_time_index}
            # absolute dispatch to be saved and print
-            stage1_gen_dispatch_solutions_absolute = {(gen, t): model1.gen_Pg_ss[gen, t]() *gen_decision_resolution[gen] for (gen, t) in model1.Gen_exc_wind_solar_time_index}
+            stage1_gen_dispatch_solutions_absolute = {(gen, t): model1.gen_Pg_ss[gen, t]() *gen_decision_resolution[gen] for (gen, t) in model1.Gen_time_index_just_temp}
+
+            # stage 1 generation dispatch solution when replica to left flag is True
+            stage1_gen_dispatch_solutions_replica = deepcopy(stage1_gen_dispatch_solutions)
 
 
 
@@ -190,6 +214,11 @@ def parallel_run_seed(seed_number):
 
 
             scenario_index_chosen = np.random.choice(scenarios_index_list) # chosing scenario index randomly
+            scenarios_observed_so_far.append(scenario_index_chosen) # just to keep track of.
+
+            # taking expected scenario in first iteration
+            # if iteration_count == 0:
+            #     scenario_index_chosen = "scenario_0"
 
             wind_power_available_multiplier_dict = wind_scenarios_dict[scenario_index_chosen]
             load_power_available_multiplier_dict = load_scenarios_dict[scenario_index_chosen]
@@ -222,7 +251,9 @@ def parallel_run_seed(seed_number):
 
 
             my_options = dict()
-            my_options['mipgap'] = 0
+            # my_options['mipgap'] = 0
+            # my_options["Crossover"] = 0
+            # my_options["Method"] = 2 # 2 for barrier method, 1 for simplex method
             solver = SolverFactory('gurobi')  # solver initialization
 
             if time_limit_second_stage_flag == True:  # set to time limit if flag is True
@@ -244,7 +275,7 @@ def parallel_run_seed(seed_number):
             if replica_left_hand_slope_flag:
                 for key  in dual_slope.keys():
                     gen_index = key[0]
-                    if dual_slope[key] > 0: # and stage1_gen_dispatch_solutions[key] == max(gen_decision_space_dict[gen_index]): # this max part is added later just to see.
+                    if dual_slope[key] > 0 and stage1_gen_dispatch_solutions[key] == max(gen_decision_space_dict[gen_index])-3: # this max part is added later just to see.
                         if  stage1_gen_dispatch_solutions[key] > 1:
                             stage1_gen_dispatch_solutions[key] = stage1_gen_dispatch_solutions[key] - 1
 
@@ -258,6 +289,7 @@ def parallel_run_seed(seed_number):
             value_function_slope_pre_projection = slope_update(stage1_gen_dispatch_solutions=stage1_gen_dispatch_solutions, dual_slope=dual_slope,\
                                                                value_function_slope=value_function_slope, alpha=alpha, include_spar_obj_algorithm_flag = include_spar_obj_algorithm_flag,\
                                                                second_stage_obj_value = second_stage_obj_value, value_function_cost = value_function_cost)  # pre projection
+
             # Post projection i.e. convexification
             value_function_slope_post_projection = projection_all(model2 = model2, gen_decision_space_dict = gen_decision_space_dict,\
                                                                   value_function_slope_pre_projection = value_function_slope_pre_projection,\
@@ -284,17 +316,18 @@ def parallel_run_seed(seed_number):
                 vfa_gen_dispatch_decisions_collections[gen, t].append(model1.gen_Pg_ss[gen, t])  # DG decisions wrt iteration
 
 
-            # just to check whether EF produces the same result  or not.
-            # gen_dispatch_file_path_EF = r"C:\Users\shishir\OneDrive - Washington State University (email.wsu.edu)\made_by_me\Economic_dispatch\Stochastic_Dynamic_Economic_Dispatch\large_model_generalized\results\Texas_2000_bus\VFA_related\scenario_50\ef_first_stage_solutions_start_time_19399.pkl"
+            # just to check whether EF produces the same result  or not. Warning !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+            # gen_dispatch_file_path_EF = r"C:\Users\shishir\Downloads\ef_first_stage_solutions_start_time_19399_dispatch_horizon_1_wind_default.pkl"
             # with open(gen_dispatch_file_path_EF, "rb") as file:
             #     stage1_gen_dispatch_solutions = pickle.load(file)
             # # since the file contains absolute value, we need resoluted value.
-            # stage1_gen_dispatch_solutions = {(gen, t): stage1_gen_dispatch_solutions[gen, t] / gen_decision_resolution[gen] for (gen, t) in model1.Gen_exc_wind_solar_time_index}
+            # stage1_gen_dispatch_solutions_replica = {(gen, t): stage1_gen_dispatch_solutions[gen, t] / gen_decision_resolution[gen] for (gen, t) in model1.Gen_exc_wind_solar_time_index}
+
 
             if (only_last_iteration_actual_value_function_cost_calculate) and (iteration_count == total_number_iterations - 1):  # calculates actual cost oly at last iteration to compare cost approximated by vfa and actual cost for the given decisions made by vfa
 
                 first_stage_cost, second_stage_expected_cost = actual_first_stage_cost_calc(model1 = model1, gen_decision_resolution = gen_decision_resolution, scenarios_index_list=scenarios_index_list, wind_scenarios_dict=wind_scenarios_dict, load_scenarios_dict=load_scenarios_dict, \
-                                             solar_scenarios_dict=solar_scenarios_dict, stage1_gen_dispatch_solutions=stage1_gen_dispatch_solutions, bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df, \
+                                             solar_scenarios_dict=solar_scenarios_dict, stage1_gen_dispatch_solutions= stage1_gen_dispatch_solutions_replica, bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df, \
                                              branch_df=branch_df, interval_minutes=interval_minutes, load_curtail_cost_rate=load_curtail_cost_rate, wind_curtail_cost_rate=wind_curtail_cost_rate, \
                                              solar_curtail_cost_rate=solar_curtail_cost_rate, gen_curtail_cost_rate=gen_curtail_cost_rate, time_steps=time_steps, wind_gen_index_list=wind_gen_index_list, \
                                              solar_gen_index_list=solar_gen_index_list, baseMVA=baseMVA, ramp_percentage_dict=ramp_percentage_dict, \
@@ -311,10 +344,13 @@ def parallel_run_seed(seed_number):
                 vfa_actual_first_stage_cost_collection.append(first_stage_cost + second_stage_expected_cost)
                 # kept here because to make same size as that for actual to plot
                 # vfa_simulated_first_stage_cost_collection.append(model1.first_stage_objective() + zero_investment_cost)  # for actual optimization in first stage
-            elif not only_last_iteration_actual_value_function_cost_calculate or iteration_count % 10 == 0:  # calculates in every 10th iteration
+
+
+
+            elif not only_last_iteration_actual_value_function_cost_calculate: # or iteration_count in [100,150,200]:  # calculates in every 10th iteration
 
                 first_stage_cost, second_stage_expected_cost = actual_first_stage_cost_calc(model1 = model1, gen_decision_resolution = gen_decision_resolution, scenarios_index_list=scenarios_index_list, wind_scenarios_dict=wind_scenarios_dict, load_scenarios_dict=load_scenarios_dict,\
-                                             solar_scenarios_dict=solar_scenarios_dict, stage1_gen_dispatch_solutions=stage1_gen_dispatch_solutions, bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df,\
+                                             solar_scenarios_dict=solar_scenarios_dict, stage1_gen_dispatch_solutions= stage1_gen_dispatch_solutions_replica, bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df,\
                                              branch_df=branch_df, interval_minutes=interval_minutes, load_curtail_cost_rate=load_curtail_cost_rate, wind_curtail_cost_rate=wind_curtail_cost_rate, \
                                              solar_curtail_cost_rate=solar_curtail_cost_rate, gen_curtail_cost_rate=gen_curtail_cost_rate, time_steps=time_steps, wind_gen_index_list=wind_gen_index_list,\
                                              solar_gen_index_list=solar_gen_index_list, baseMVA=baseMVA, ramp_percentage_dict=ramp_percentage_dict,\
@@ -329,27 +365,66 @@ def parallel_run_seed(seed_number):
 
                 vfa_actual_first_stage_cost_collection.append(round(first_stage_cost + second_stage_expected_cost,2))
 
+
+            if LB_calculate_flag and (iteration_count == total_number_iterations - 1):  # calculating lower bound after vfa is completed, passing scenarios_observed_so_far
+                first_stage_cost, second_stage_expected_cost = actual_first_stage_cost_calc(model1=model1, gen_decision_resolution=gen_decision_resolution, scenarios_index_list=scenarios_observed_so_far, wind_scenarios_dict=wind_scenarios_dict, load_scenarios_dict=load_scenarios_dict, \
+                                                                                            solar_scenarios_dict=solar_scenarios_dict, stage1_gen_dispatch_solutions=stage1_gen_dispatch_solutions_replica, bus_df=bus_df, gen_df=gen_df, gen_cost_df=gen_cost_df, \
+                                                                                            branch_df=branch_df, interval_minutes=interval_minutes, load_curtail_cost_rate=load_curtail_cost_rate, wind_curtail_cost_rate=wind_curtail_cost_rate, \
+                                                                                            solar_curtail_cost_rate=solar_curtail_cost_rate, gen_curtail_cost_rate=gen_curtail_cost_rate, time_steps=time_steps, wind_gen_index_list=wind_gen_index_list, \
+                                                                                            solar_gen_index_list=solar_gen_index_list, baseMVA=baseMVA, ramp_percentage_dict=ramp_percentage_dict, \
+                                                                                            consider_only_committed_generator_flag=consider_only_committed_generator_flag, \
+                                                                                            wind_power_available_multiplier_dict=wind_power_available_multiplier_dict, load_power_available_multiplier_dict=load_power_available_multiplier_dict, \
+                                                                                            solar_power_available_multiplier_dict=solar_power_available_multiplier_dict, warm_start_second_stage=warm_start_second_stage, \
+                                                                                            generator_up_reserve_cost_multiplier=generator_up_reserve_cost_multiplier, generator_down_reserve_cost_multiplier=generator_down_reserve_cost_multiplier, \
+                                                                                            flat_regulation_cost_flag=flat_regulation_cost_flag, flat_regulation_cost=flat_regulation_cost, use_first_stage_cost_to_second_stage_flag=use_first_stage_cost_to_second_stage_flag, \
+                                                                                            wind_gen_expected_power_multiplier_dict=wind_gen_expected_power_multiplier_dict, \
+                                                                                            load_expected_power_multiplier_dict=load_expected_power_multiplier_dict, \
+                                                                                            solar_gen_expected_power_multiplier_dict=solar_gen_expected_power_multiplier_dict)
+
+
+                # bounds storing
+                bounds_dict["LB"].append(first_stage_cost + second_stage_expected_cost)
+            bounds_dict["UB"].append( vfa_actual_first_stage_cost_collection[-1])  # last value
             # print("seed number - vfa actual cost", seed_number, vfa_actual_first_stage_cost_collection)
 
         seed_number_objective_value[seed_number] = vfa_actual_first_stage_cost_collection # storing objective function with seed number
 
 
-        # print("first stage cost at last iteration", first_stage_cost)
-        # print("second stage expected cost at last iteration", second_stage_expected_cost)
+        # print("first stage cost at last iteration", first_stage_cost) # actual cost
+        # print("second stage expected cost at last iteration", second_stage_expected_cost) # actual cost
         # print("vfa actual cost", vfa_actual_first_stage_cost_collection)
         # print("vfa simulated cost", vfa_simulated_first_stage_cost_collection)
         # print("first stage cost only", model1.first_stage_objective() - sum([model1.obj_epi_graph_variable_ss[g,t]() for (g,t) in  model1.Gen_exc_wind_solar_time_index]))
-        # print("first stage time", first_stage_time_list)
-        # print("second stage time", second_stage_time_list)
+        # print("first stage time", sum(first_stage_time_list))
+        # print("second stage time", sum(second_stage_time_list))
         # print("gross first stage time", first_stage_time_list_gross)
         # print("gross second stage time", second_stage_time_list_gross)
 
 
-    print("objective value collections with seed", seed_number_objective_value)
+    print("objective value collections with seed", seed_number_objective_value, flush = True)
+
+
+    #saving value function cost file warning !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+    # with open(f"{results_dir}/value_function_cost_collections_seed_{seed_number}.pkl", "wb") as f:
+    #     pickle.dump(vfa_function_cost_collections, f)
+    # with open(f"{results_dir}/value_function_slope_collections_seed_{seed_number}.pkl", "wb") as f:
+    #     pickle.dump(vfa_function_slope_collections, f)
+    #
+    # with open(f"{results_dir}/vfa_actual_obj_cost_collections_seed_{seed_number}.pkl", "wb") as f:
+    #     pickle.dump(vfa_actual_first_stage_cost_collection, f)
+    #
+    # with open(f"{results_dir}/vfa_simulated_obj_cost_collections_seed_{seed_number}.pkl", "wb") as f:
+    #     pickle.dump(vfa_simulated_first_stage_cost_collection, f)
+
+    with open(f"{results_dir}/vfa_LB_UB_seed_{seed_number}.pkl", "wb") as f:
+        pickle.dump(bounds_dict, f)
+
+
 
 
 if __name__ == "__main__":
-    with Pool(5) as pool:
-        result = pool.map(parallel_run_seed,range(0,20))
+    with Pool(10) as pool:
+        result = pool.map(parallel_run_seed,range(1,20))
 
 

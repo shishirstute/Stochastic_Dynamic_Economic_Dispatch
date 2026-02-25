@@ -10,8 +10,8 @@ from parameters_data import *
 
 
 
-method_solve = "EF" #"PH", "EF"
-save_solutions = True # if True, will save first stage solutions in a file, even if this is true, see lines below whether commented or not for saving.
+method_solve = "PH" #"PH", "EF"
+save_solutions = False # if True, will save first stage solutions in a file, even if this is true, see lines below whether commented or not for saving.
 
 
 for time_interval in range (8,9,1): #range (3,9,3): # saving number in temporary file

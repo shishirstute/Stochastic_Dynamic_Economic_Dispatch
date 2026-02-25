@@ -13,8 +13,8 @@ save_scenario_file = False # make true if first time you are generating scenario
 scenario_number = 50 # scenarios number, useful to locate file as well
 
 # CVaR parameters
-lambda_CVaR =  1 # 0 means no CVaR considered
-alpha_CVaR = 0.95 # confidence level for CVaR
+lambda_CVaR =  0.000001 # 0 means no CVaR considered
+alpha_CVaR = 0.8 # confidence level for CVaR
 
 # path arrangements
 current_working_dir = os.path.dirname(os.path.abspath(__file__))

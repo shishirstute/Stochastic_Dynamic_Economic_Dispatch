@@ -6,7 +6,7 @@ import math
 import networkx as nx
 import numpy as np
 
-
+''' This is the function liost which has been called from EF main'''
 def get_test_data(test_case_file_path_mat = None, line_rating_multiplier = 1, load_growth = 1):
     mat_data = loadmat(test_case_file_path_mat)
 
@@ -518,7 +518,7 @@ def first_stage_model(bus_df, gen_df, gen_cost_df, branch_df, baseMVA, \
         model.gen_cost_alpha_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["alpha_5"])), within=Any)
         model.gen_cost_beta_5 = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["beta_5"])), within=Any)
 
-        # for regultion cost related, use last pair rate
+        # for regulation cost related, use last pair rate
         model.gen_regulation_cost_piecewise_related = Param(model.Gen_index, initialize=dict(zip(model.gen_df["py_index"], model.gen_cost_df["b6"]/model.gen_cost_df["a6"])), within=Any)
 
     model.gen_ramp = Param(model.Gen_index, initialize=ramp_percentage_dict, within = Any) # it should be dictionary as well

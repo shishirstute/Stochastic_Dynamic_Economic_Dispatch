@@ -1085,14 +1085,14 @@ def second_stage_model(model, wind_power_available_multiplier_dict, load_power_a
     model.CVaR_expression_constraint = Constraint(expr = model.CVaR  == model.eta_ss + (1/(1 - model.alpha_CVaR)) * model.nu) # expresion for CvaR component for scenario
 
     # adding constraint for CVaR
-    model.CVaR_constraint = Constraint(expr = model.second_stage_cost +  model.first_stage_objective - model.eta_ss <= model.nu) # excess variable related constraint
+    model.CVaR_constraint = Constraint(expr = model.second_stage_cost - model.eta_ss <= model.nu) # excess variable related constraint
 
     #
 
     ## Objective function ##
 
     def objective_function_rule(model):
-        return (1-model.lambda_CVaR)*(model.second_stage_cost+model.first_stage_objective) + model.lambda_CVaR*model.CVaR
+        return (1-model.lambda_CVaR)*(model.second_stage_cost) + model.lambda_CVaR*model.CVaR
 
 
 

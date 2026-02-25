@@ -5,12 +5,12 @@ from vfa_functions_list_modified_stage import *
 import pickle
 
 # inputs
-test_case_name =  "Texas_2000_bus" #  "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus",  "IEEE_39_bus"
+test_case_name = "Texas_7000_bus" #  "Texas_2000_bus", "IEEE_5_bus", "Texas_7000_bus",  "IEEE_39_bus"
 # save scenarios pickle file if first time, otherwise load the same scenario file for given number of scenarios
 save_scenario_file = False # make true if first time you are generating scenarios with given level of renewables penetration
 
-
 scenario_number = 50 # scenarios number, useful to locate file as well
+starting_time_index =19399  #19453  #19399 #611  # 737 # from scenario file, which time index you want to start from to do dispatch, was 400 earlier
 
 # path arrangements
 current_working_dir = os.path.dirname(os.path.abspath(__file__))
@@ -21,10 +21,9 @@ test_case_file_path_mat = current_working_dir + f"\\..\\Data\\Test_case\\{test_c
 bus_scenarios_file_path = current_working_dir + f"\\..\\Data\\{test_case_name}\\bus_scenarios\\" # bus level scenarios path
 os.makedirs(bus_scenarios_file_path, exist_ok = True)
 
-# results directory
-results_dir = current_working_dir + f"\\..\\results\\{test_case_name}\\scenario_{scenario_number}\\" # fort saving cost, dispatch result
+# results directory where results from value function is stored.
+results_dir = current_working_dir + f"\\..\\vfa_results\\{test_case_name}\\scenario_{scenario_number}\\Ts_{starting_time_index}\\alpha_20_40\\" # fort saving cost, dispatch result
 os.makedirs(results_dir, exist_ok = True) # creating results directory if not exists
-
 
 #parameters
 stochastic = True # if true, stochastic model will be solved, otherwise deterministic dynamic economic dispatch
@@ -45,12 +44,10 @@ load_curtail_cost_rate = 3000 # cost rate for load curtailment per MW, 3000 defa
 wind_curtail_cost_rate = 300   # cost rate for wind curtailment per MW, 300 default
 solar_curtail_cost_rate = 300 # cost rate for solar curtailment per MW, 300 default
 gen_curtail_cost_rate = 400 # cost rate for generation curtailment per MW, 400 default.
-starting_time_index =  150  #19453  #19399 #611  # 737 # from scenario file, which time index you want to start from to do dispatch, was 400 earlier
+
 
 # calling function to get require data in pandas data frame
 bus_df, gen_df, gen_cost_df, branch_df, gen_type_df, baseMVA = get_test_data(test_case_file_path_mat = test_case_file_path_mat, load_growth = load_growth, line_rating_multiplier = line_rating_multiplier)
-
-
 
 if consider_only_committed_generator_flag: # considering only generators whose status are 1., now embedded inside model.
     gen_df =gen_df[gen_df["status"]!=0]
@@ -58,7 +55,6 @@ if consider_only_committed_generator_flag: # considering only generators whose s
     gen_cost_df = gen_cost_df[gen_cost_df["py_index"].isin(gen_df["py_index"])]
     # getting generator type data
     gen_type_df = gen_type_df[gen_type_df["py_index"].isin(gen_df["py_index"])]
-
 
 
 # dictionary of area with their name
@@ -125,7 +121,7 @@ elif test_case_name == "IEEE_5_bus":  # for 5 bus system
     all_gen_index_list = [0, 1, 2, 3, 4]  # all generators index
 
 elif test_case_name == "IEEE_39_bus":  # for 39 bus system
-    wind_gen_index_list = [4, 6]  # 4,6is 14%
+    wind_gen_index_list = [4,6]  # 4,6is 14%
     hydro_gen_index_list = [1]  # hydro 1  is 8.85%
     solar_gen_index_list = [3]
     all_gen_index_list = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]  # all generators index
@@ -134,7 +130,7 @@ elif test_case_name == "IEEE_39_bus":  # for 39 bus system
     square_cost_coeff_list = [0.00048, 0.00031, 0.00211, 0.002, 0.00398, 0.00712, 0.00079, 0.00413, 0.00222, 0.00173]
     linear_cost_coeff_list = [16.19, 17.26, 16.5, 16.6, 19.7, 22.26, 27.74, 25.92, 27.27, 27.79]
     const_cost_coeff_list = [1000, 970, 680, 700, 450, 370, 480, 660, 665, 670]
-    gen_cost_df["c1"] = square_cost_coeff_list
+    gen_cost_df["c1"] = square_cost_coeff_list #[0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002] # making all quadratic cost coefficient same for testing
     gen_cost_df["c1"] = gen_cost_df["c1"]*0  # to get rid of quadratic function., multiply by 0.
     gen_cost_df["c2"] = linear_cost_coeff_list
     gen_cost_df["c3"] = const_cost_coeff_list
@@ -148,7 +144,7 @@ for _ in all_gen_index_list:
     if _ in wind_gen_index_list+solar_gen_index_list:
         ramp_percentage_dict[_] = 0 # if PV and wind, make it 0
     elif _ in hydro_gen_index_list:
-        ramp_percentage_dict[_] = 10
+        ramp_percentage_dict[_] = 10 # made it 10 actually
     else:
         ramp_percentage_dict[_] = 0.7 # make 2 percent ramp for remaining generators.
 
@@ -200,5 +196,4 @@ solar_gen_expected_power_multiplier_dict = solar_scenarios_dict['scenario_0']
 #                          scenarios_file_path = scenarios_file_path,bus_df = bus_df, area_index_bus_list_dict = area_index_bus_list_dict,area_num_name_dict = area_num_name_dict,\
 #                         starting_time_index = starting_time_index,\
 #                          scenario_number = scenario_number, save_plots = False, relative_time_index_to_plot = 0)
-
 1+1

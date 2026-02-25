@@ -94,8 +94,8 @@ def pysp_scenario_tree_model_callback():
 
     g = nx.DiGraph()
 
-    # first_stage_variables = ["DG_binary_decision_fs[*]", "DG_units_decision_fs[*]", "DG_size_decision_fs[*]", "DG_cost_fs[*]"]
-    first_stage_variables = ["gen_Pg_ss[*,*]", "theta_ss[*,*]","Pij_ss[*,*]"]
+
+    first_stage_variables = ["gen_Pg_ss[*,*]", "theta_ss[*,*]","Pij_ss[*,*]","load_curtail_ss[*,*]","wind_curtail_ss[*,*]","solar_curtail_ss[*,*]"] # why other remaining variables such as curtails are not used here?
 
     second_stage_variables = ["gen_Pg_plus[*,*]", "gen_Pg_minus[*,*]", "theta[*,*]","Pij[*,*]", "P_load_curtail[*,*]", "wind_power_curtail[*,*]", "solar_power_curtail[*,*]"]
 

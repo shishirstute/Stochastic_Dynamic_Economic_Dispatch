@@ -427,6 +427,7 @@ def vfa_first_stage_model(epigraph_flag, gen_decision_resolution, value_function
 
 
     # for value function requirement, set
+    model1.Gen_time_index_just_temp = Set(dimen = 2, initialize = model1.Gen_index * model1.Time_index) # g,t
     model1.Gen_decision_time_index = Set(dimen = 3, initialize = value_function_slope.keys()) # g,t,l
     model1.Gen_exc_wind_solar_time_index = Set(dimen = 2, initialize = model1.Gen_index_exc_wind_solar*model1.Time_index) # g,t
     # for value function, parameters
@@ -1637,7 +1638,11 @@ def alpha_update(iteration_count, numerator_coefficient = 20, denominator_coeffi
     ''' returns alpha for interation equal to count'''
     # if count > 200:
     #   return 15/(40+count-200)
-    return numerator_coefficient/(denominator_coefficient + iteration_count)
+    # return numerator_coefficient/(denominator_coefficient + iteration_count)
+    if iteration_count>=1: # for different alpha .
+        return min(0.6,20/iteration_count)
+    else:
+        return 0.5
 
 
 
